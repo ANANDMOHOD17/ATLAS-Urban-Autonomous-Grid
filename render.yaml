@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: atlas-smart-city-backend
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: ATLAS_ENV
+        value: production
+      - key: ATLAS_DB_PATH
+        value: /app/data/atlas.db
+      - key: ATLAS_ALLOW_LOOPBACK_CAMERAS
+        value: "0"
+      - key: ATLAS_CORS_ORIGINS
+        value: https://ai-studio-applet-webapp-dfbb2.web.app,https://ai-studio-applet-webapp-dfbb2.firebaseapp.com,http://localhost:5173
+      - key: ATLAS_TOKEN_SECRET
+        generateValue: true
+      - key: ATLAS_SECRET_KEY
+        sync: false
+      - key: ATLAS_ADMIN_PASSWORD
+        sync: false

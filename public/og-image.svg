@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#061224"/>
+      <stop offset="55%" stop-color="#0a1f3d"/>
+      <stop offset="100%" stop-color="#040c18"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <g opacity="0.18" stroke="#38bdf8" stroke-width="1">
+    <path d="M0 470H1200M0 530H1200M0 590H1200"/>
+    <path d="M120 420L0 630M360 420L240 630M600 420L600 630M840 420L960 630M1080 420L1200 630"/>
+  </g>
+  <rect x="96" y="190" width="108" height="108" rx="26" fill="#0d2547" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="2"/>
+  <path d="M150 208L182 276H167.2L150 238.5L132.8 276H118L150 208Z" fill="url(#accent)"/>
+  <path d="M135.5 261H164.5L160.5 270H139.5L135.5 261Z" fill="#e0f2fe"/>
+  <text x="234" y="252" fill="#f8fafc" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="76" font-weight="800" letter-spacing="8">ATLAS</text>
+  <text x="236" y="298" fill="#7dd3fc" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="28" font-weight="500" letter-spacing="6">URBAN AUTONOMOUS GRID</text>
+  <text x="98" y="388" fill="#cbd5e1" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="24">AI-Powered 3D Smart City Digital Twin · Privacy-Preserving Edge AI</text>
+  <text x="98" y="430" fill="#94a3b8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="20">Open-World Free-Roam · Live Traffic · 14 3D Vehicles · Rigged GLB Pedestrians · Smart Grid</text>
+</svg>

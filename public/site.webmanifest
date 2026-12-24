@@ -1,0 +1,17 @@
+{
+  "name": "ATLAS – Urban Autonomous Grid",
+  "short_name": "ATLAS",
+  "description": "AI-powered 3D Smart City Digital Twin and Privacy-Preserving Edge AI platform.",
+  "start_url": "./",
+  "display": "standalone",
+  "theme_color": "#061224",
+  "background_color": "#061224",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

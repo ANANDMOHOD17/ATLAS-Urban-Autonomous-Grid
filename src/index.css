@@ -1,0 +1,84 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+}
+
+/* Exact Reference Frosted Glassmorphism — Daylight vs Night Auto-Flip */
+.ref-glass-day {
+  background: linear-gradient(155deg, rgba(235, 243, 252, 0.72), rgba(208, 224, 244, 0.58));
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  border: 1px solid rgba(255, 255, 255, 0.52);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  color: #0f172a;
+}
+
+.ref-glass-night {
+  background: linear-gradient(160deg, rgba(14, 23, 42, 0.80), rgba(7, 13, 28, 0.74));
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: #f1f5f9;
+}
+
+.ref-card-day {
+  background: rgba(255, 255, 255, 0.44);
+  border: 1px solid rgba(15, 23, 42, 0.10);
+}
+
+.ref-card-night {
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+/* Range slider polish */
+input[type='range'].ref-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(100, 116, 139, 0.35);
+  outline: none;
+}
+
+input[type='range'].ref-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #2563eb;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Audio EQ bounce animation inside Guided Tour */
+@keyframes eqBar {
+  0%, 100% { height: 4px; }
+  50% { height: 12px; }
+}
+.eq-bar-1 { animation: eqBar 0.7s ease-in-out infinite; }
+.eq-bar-2 { animation: eqBar 0.55s ease-in-out 0.15s infinite; }
+.eq-bar-3 { animation: eqBar 0.8s ease-in-out 0.3s infinite; }

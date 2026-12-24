@@ -1,0 +1,632 @@
+import React, { useEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import { AdaptiveSignalController } from '../../sim/traffic/AdaptiveSignalController';
+import { getCityLaneRoutes, getSignedCurvatureAt, LaneRoute } from '../../sim/traffic/LaneGraph';
+import {
+  CongestionLevel,
+  JunctionId,
+  TrafficDensityLevel,
+  VEHICLE_SPECS,
+  VehicleCategory,
+} from '../../sim/traffic/TrafficTypes';
+import { useTrafficStore } from '../../store/trafficStore';
+import { useEnvironmentStore } from '../../store/environmentStore';
+import { computeDayNightState } from '../../environment/dayNight/dayNightCycle';
+import { ProceduralVehicleModel, VehicleLightRefs } from './VehicleModels';
+import { cctvBridge } from '../cctv/cctvBridge';
+import {
+  computeCrossRouteClearance,
+  isBlockedByStaticObstacle,
+  isPedestrianBlockingForward,
+  VehiclePoseSnapshot,
+} from '../../sim/physics/CollisionWorld';
+
+interface VehicleAgent {
+  id: string;
+  category: VehicleCategory;
+  color: string;
+  route: LaneRoute;
+  t: number; // progress along spline [0..1]
+  speed: number; // current world units/sec
+  targetSpeed: number;
+  waitTimeSec: number;
+  isBraking: boolean;
+  isTurning: boolean;
+  isEmergencyActive: boolean;
+}
+
+/** Single centralized active vehicle cap across the expanded 4-lane city simulation */
+export const MAX_ACTIVE_VEHICLES = 44;
+
+const DENSITY_COUNTS: Record<TrafficDensityLevel, number> = {
+  low: Math.min(20, MAX_ACTIVE_VEHICLES),
+  normal: Math.min(36, MAX_ACTIVE_VEHICLES),
+  rush: MAX_ACTIVE_VEHICLES,
+};
+
+const PALETTE = ['#cbd5e1', '#38bdf8', '#e11d48', '#2563eb', '#e2e8f0', '#64748b', '#0d9488', '#d97706', '#f8fafc'];
+
+const CATEGORY_MIX: VehicleCategory[] = [
+  'sedan',
+  'suv',
+  'hatchback',
+  'taxi',
+  'motorbike',
+  'van',
+  'truck',
+  'bus',
+  'sedan',
+  'suv',
+  'hatchback',
+  'taxi',
+];
+
+/**
+ * ATLAS Intelligent Traffic Simulation Engine
+ * - Right-hand connected lane graph covering J1–J4 & Elevated Flyover Skyway
+ * - All 11 procedural vehicle categories
+ * - Real spacing/collision avoidance + neat queue formation
+ * - Strict signal compliance (Red/Yellow/Green + All-Red safety clearance)
+ * - Adaptive & Fixed signal intelligence + safe Manual Force Green
+ * - Emergency vehicle dispatch (Ambulance / Police / Fire Truck)
+ * - Zero per-frame React re-renders; throttled telemetry published to Zustand for Step 4!
+ */
+export const TrafficManager: React.FC = () => {
+  const densityLevel = useTrafficStore((s) => s.densityLevel);
+  const emergencyDispatch = useTrafficStore((s) => s.emergencyDispatch);
+  const resolvedQuality = useEnvironmentStore((s) => s.resolvedQuality);
+
+  const routes = useMemo(() => getCityLaneRoutes(), []);
+  const controller = useMemo(() => new AdaptiveSignalController(), []);
+
+  const groupRefs = useRef<(THREE.Group | null)[]>([]);
+  const lightRefs = useRef<(VehicleLightRefs | null)[]>([]);
+  const lastTelemetryRef = useRef(0);
+  const lastForceSeqRef = useRef(0);
+  const lastEmergSeqRef = useRef(0);
+
+  // Build deterministic collision-free initial fleet sized to current density & quality tier
+  const agents = useMemo<VehicleAgent[]>(() => {
+    const qualityCap = resolvedQuality === 'low' ? 16 : resolvedQuality === 'medium' ? 28 : MAX_ACTIVE_VEHICLES;
+    const desired = Math.min(DENSITY_COUNTS[densityLevel], qualityCap);
+    const list: VehicleAgent[] = [];
+
+    // Guaranteed baseline presence of emergency vehicles (matched by route ID after 4-lane expansion!)
+    const medRoute = routes.find((r) => r.id === 'medical-loop') ?? routes[0];
+    const grandCWRoute = routes.find((r) => r.id === 'grand-cw') ?? routes[0];
+    const grandCCWRoute = routes.find((r) => r.id === 'grand-ccw') ?? routes[0];
+    list.push({
+      id: 'em-amb-1',
+      category: 'ambulance',
+      color: '#f8fafc',
+      route: medRoute,
+      t: 0.14,
+      speed: 8,
+      targetSpeed: VEHICLE_SPECS.ambulance.maxSpeed,
+      waitTimeSec: 0,
+      isBraking: false,
+      isTurning: false,
+      isEmergencyActive: true,
+    });
+    list.push({
+      id: 'em-pol-1',
+      category: 'police',
+      color: '#0f172a',
+      route: grandCWRoute,
+      t: 0.35,
+      speed: 8,
+      targetSpeed: VEHICLE_SPECS.police.maxSpeed,
+      waitTimeSec: 0,
+      isBraking: false,
+      isTurning: false,
+      isEmergencyActive: true,
+    });
+    list.push({
+      id: 'em-fire-1',
+      category: 'fire',
+      color: '#dc2626',
+      route: grandCCWRoute,
+      t: 0.58,
+      speed: 7,
+      targetSpeed: VEHICLE_SPECS.fire.maxSpeed,
+      waitTimeSec: 0,
+      isBraking: false,
+      isTurning: false,
+      isEmergencyActive: false,
+    });
+
+    // Distribute remaining fleet evenly across ALL routes (guaranteed non-overlapping initial gap!)
+    const routeCounts = new Array(routes.length).fill(0);
+    for (let i = list.length; i < desired; i++) {
+      const rIdx = i % routes.length;
+      const route = routes[rIdx];
+      const slot = routeCounts[rIdx]++;
+      const perRouteApprox = Math.ceil(desired / routes.length) + 1;
+      const t = ((slot + 0.35) / perRouteApprox) % 1;
+      const cat = route.isElevated
+        ? (['sedan', 'suv', 'hatchback', 'taxi', 'van'][i % 5] as VehicleCategory)
+        : CATEGORY_MIX[i % CATEGORY_MIX.length];
+
+      list.push({
+        id: `veh-${densityLevel}-${i}`,
+        category: cat,
+        color: PALETTE[i % PALETTE.length],
+        route,
+        t,
+        speed: VEHICLE_SPECS[cat].maxSpeed * 0.65,
+        targetSpeed: VEHICLE_SPECS[cat].maxSpeed * (0.88 + ((i * 13) % 24) / 100),
+        waitTimeSec: 0,
+        isBraking: false,
+        isTurning: false,
+        isEmergencyActive: false,
+      });
+    }
+    return list;
+  }, [densityLevel, resolvedQuality, routes]);
+
+  // Activate requested emergency vehicle cleanly when user clicks dashboard button
+  useEffect(() => {
+    if (!emergencyDispatch || emergencyDispatch.seq === lastEmergSeqRef.current) return;
+    lastEmergSeqRef.current = emergencyDispatch.seq;
+    const match = agents.find((a) => a.category === emergencyDispatch.category);
+    if (match) {
+      match.isEmergencyActive = true;
+      match.targetSpeed = VEHICLE_SPECS[match.category].maxSpeed * 1.1;
+    }
+  }, [emergencyDispatch, agents]);
+
+  const tmpPos = useMemo(() => new THREE.Vector3(), []);
+  const tmpTan = useMemo(() => new THREE.Vector3(), []);
+  const tmpLook = useMemo(() => new THREE.Vector3(), []);
+  const tmpNextTan = useMemo(() => new THREE.Vector3(), []);
+  const tmpMat = useMemo(() => new THREE.Matrix4(), []);
+  const tmpQuat = useMemo(() => new THREE.Quaternion(), []);
+  const tmpUp = useMemo(() => new THREE.Vector3(0, 1, 0), []);
+  const snapshotsRef = useRef<VehiclePoseSnapshot[]>([]);
+  const accumulatorRef = useRef(0);
+  const mergeLockIdRef = useRef<string | null>(null);
+  const mergeTurnParityRef = useRef(0);
+  const FIXED_DT = 1 / 60;
+
+  useFrame(({ clock }, rawDelta) => {
+    const env = useEnvironmentStore.getState();
+    const tStore = useTrafficStore.getState();
+    const realTime = clock.getElapsedTime();
+    const dn = computeDayNightState(env.cityTimeHours);
+
+    // Fixed-timestep sub-stepping keeps collision checks deterministic across FPS fluctuations
+    const clampedRaw = Math.min(rawDelta, 0.05);
+    accumulatorRef.current = env.isPlaying ? Math.min(accumulatorRef.current + clampedRaw * env.simulationSpeed, FIXED_DT * 3) : 0;
+    const steps: number[] = [];
+    if (env.isPlaying) {
+      while (accumulatorRef.current >= FIXED_DT) {
+        steps.push(FIXED_DT);
+        accumulatorRef.current -= FIXED_DT;
+      }
+      if (steps.length === 0) steps.push(clampedRaw * env.simulationSpeed);
+    } else {
+      steps.push(0);
+    }
+    const delta = steps.reduce((acc, s) => acc + s, 0);
+
+    // Handle safe manual Force Green request from dashboard
+    if (tStore.manualForceRequest && tStore.manualForceRequest.seq !== lastForceSeqRef.current) {
+      lastForceSeqRef.current = tStore.manualForceRequest.seq;
+      controller.requestForceGreen(tStore.manualForceRequest.junctionId, tStore.manualForceRequest.axis);
+    }
+
+    // 1. Pre-sample world-space poses for ALL vehicles (reusable buffer — zero GC churn!)
+    const snapshots = snapshotsRef.current;
+    snapshots.length = agents.length;
+    const queues: Record<JunctionId, { ns: number; ew: number }> = {
+      J1: { ns: 0, ew: 0 },
+      J2: { ns: 0, ew: 0 },
+      J3: { ns: 0, ew: 0 },
+      J4: { ns: 0, ew: 0 },
+    };
+    const priorityClear: Record<JunctionId, boolean> = {
+      J1: true,
+      J2: true,
+      J3: true,
+      J4: true,
+    };
+
+    const routeMap = new Map<string, VehicleAgent[]>();
+    for (let i = 0; i < agents.length; i++) {
+      const a = agents[i];
+      const spec = VEHICLE_SPECS[a.category];
+      if (!routeMap.has(a.route.id)) routeMap.set(a.route.id, []);
+      routeMap.get(a.route.id)!.push(a);
+
+      a.route.curve.getPointAt(THREE.MathUtils.clamp(a.t, 0, 1), tmpPos);
+      a.route.curve.getTangentAt(THREE.MathUtils.clamp(a.t, 0, 1), tmpTan);
+      const horizLen = Math.hypot(tmpTan.x, tmpTan.z) || 1;
+      snapshots[i] = {
+        index: i,
+        id: a.id,
+        x: tmpPos.x,
+        y: tmpPos.y,
+        z: tmpPos.z,
+        fx: tmpTan.x / horizLen,
+        fz: tmpTan.z / horizLen,
+        length: spec.length,
+        width: spec.width,
+        speed: a.speed,
+        routeId: a.route.id,
+        isEmergency: a.isEmergencyActive || a.category === 'ambulance' || a.category === 'police' || a.category === 'fire',
+      };
+
+      // Check approaching junctions for queue counting & safe emergency priority
+      for (const stop of a.route.stops) {
+        let dt = stop.stopT - a.t;
+        if (dt < 0) dt += 1;
+        const dist = dt * a.route.length;
+        if (dist > 0 && dist < 32 && a.speed < 2.2) {
+          queues[stop.junctionId][stop.axis] += 1;
+        }
+        if (a.isEmergencyActive && dist > 0 && dist < 44) {
+          priorityClear[stop.junctionId] = false;
+          controller.requestEmergencyPriority(stop.junctionId, stop.axis);
+        }
+      }
+    }
+
+    // 2. Step Adaptive/Fixed signal controller strictly respecting simulation play/pause & speed
+    if (delta > 0) {
+      controller.tick(delta, tStore.signalMode, tStore.fixedGreenDuration, queues, priorityClear);
+    }
+
+    // 3. Update every vehicle with cross-route collision avoidance, pedestrian yield & static-obstacle guard
+    let speedSum = 0;
+    let totalQueued = 0;
+    const trackedVehicles = [];
+    const skywayEB = routes.find((r) => r.id === 'skyway-eb');
+    const skywayWB = routes.find((r) => r.id === 'skyway-wb');
+    const skywayWtoS = routes.find((r) => r.id === 'skyway-w-to-s');
+    const skywayStoE = routes.find((r) => r.id === 'skyway-s-to-e');
+    const skywayEtoS = routes.find((r) => r.id === 'skyway-e-to-s');
+    const skywayStoW = routes.find((r) => r.id === 'skyway-s-to-w');
+
+    for (let i = 0; i < agents.length; i++) {
+      const a = agents[i];
+      const spec = VEHICLE_SPECS[a.category];
+      const snap = snapshots[i];
+      const sameRoute = routeMap.get(a.route.id) ?? [];
+
+      let desiredMax = a.targetSpeed;
+      a.isBraking = false;
+
+      // A0. Smoothly ease speed down before elevated curves and accelerate back up after exiting
+      if (a.route.isElevated) {
+        const aheadU = a.route.closed
+          ? (a.t + 16 / a.route.length) % 1
+          : Math.min(0.999, a.t + 16 / a.route.length);
+        const kAhead = Math.abs(getSignedCurvatureAt(a.route.curve, aheadU));
+        const kNow = Math.abs(getSignedCurvatureAt(a.route.curve, THREE.MathUtils.clamp(a.t, 0, 1)));
+        const kMax = Math.max(kAhead, kNow);
+        if (kMax > 0.012) {
+          const ease = THREE.MathUtils.clamp(1 - (kMax - 0.012) * 14, 0.58, 1.0);
+          desiredMax = Math.min(desiredMax, a.targetSpeed * ease);
+        }
+      }
+
+      // A. Same-route front-to-rear car-following
+      let minLeadDist = 9999;
+      let leadSpeed = a.targetSpeed;
+      for (let j = 0; j < sameRoute.length; j++) {
+        const other = sameRoute[j];
+        if (other.id === a.id) continue;
+        let dt = other.t - a.t;
+        if (a.route.closed && dt < 0) dt += 1;
+        if (dt <= 0) continue;
+        const otherSpec = VEHICLE_SPECS[other.category];
+        const centerDist = dt * a.route.length;
+        const gap = centerDist - (spec.length / 2 + otherSpec.length / 2);
+        if (gap < minLeadDist) {
+          minLeadDist = gap;
+          leadSpeed = other.speed;
+        }
+      }
+
+      // B. Global cross-route 3D collision avoidance (prevents ghosting at intersections!)
+      const cross = computeCrossRouteClearance(snap, snapshots, spec.minGap, 14);
+      if (cross.gap < minLeadDist) {
+        minLeadDist = cross.gap;
+        leadSpeed = cross.leadSpeed;
+      }
+
+      // Dynamic speed-aware safe following gap (length + speed scaled!)
+      const safeGap = spec.minGap + a.speed * 0.48;
+      if (minLeadDist < safeGap || cross.mustYield) {
+        desiredMax = 0;
+        a.isBraking = true;
+      } else if (minLeadDist < safeGap + 11) {
+        const factor = (minLeadDist - safeGap) / 11;
+        desiredMax = Math.min(desiredMax, Math.max(leadSpeed * 0.9, a.targetSpeed * factor));
+        if (a.speed > desiredMax + 0.8) a.isBraking = true;
+      }
+
+      // Alternating single-vehicle Y-junction merge mutex (prevents merge overlap & deadlock!)
+      if (a.route.isElevated && a.route.id.startsWith('skyway-')) {
+        const inMergeZone = Math.abs(snap.x) < 16 && snap.z > -3.5 && snap.z < 16.5 && snap.y > 10;
+        const approachingMerge = Math.abs(snap.x) < 28 && snap.z > -3.5 && snap.z < 26 && snap.y > 10 && !inMergeZone;
+        if (inMergeZone) {
+          if (!mergeLockIdRef.current) mergeLockIdRef.current = a.id;
+        } else if (mergeLockIdRef.current === a.id) {
+          mergeLockIdRef.current = null;
+          mergeTurnParityRef.current ^= 1;
+        } else if (approachingMerge && mergeLockIdRef.current && mergeLockIdRef.current !== a.id) {
+          // Wait cleanly outside merge zone until current occupant clears & exit has space
+          desiredMax = 0;
+          a.isBraking = true;
+        } else if (approachingMerge && !mergeLockIdRef.current) {
+          // Check exit space ahead before entering merge zone
+          const exitBlocked = cross.gap < spec.length + 5.5;
+          if (exitBlocked) {
+            desiredMax = 0;
+            a.isBraking = true;
+          }
+        }
+      }
+
+      // C. Pedestrian-in-forward-cone safety brake (ground vehicles yield to crossing humans!)
+      if (!a.route.isElevated && isPedestrianBlockingForward(snap, cctvBridge.pedestrians, 5.4)) {
+        desiredMax = 0;
+        a.isBraking = true;
+      }
+
+      // D. Traffic Signal Compliance at J1, J2, J3, J4
+      for (const stop of a.route.stops) {
+        let dt = stop.stopT - a.t;
+        if (dt < 0) dt += 1;
+        const distToStop = dt * a.route.length - spec.length * 0.5;
+        if (distToStop < -1 || distToStop > 26) continue;
+
+        const sigState = controller.getAxisState(stop.junctionId, stop.axis);
+        if (sigState === 'red') {
+          if (distToStop <= 2.2) {
+            desiredMax = 0;
+            a.isBraking = true;
+          } else {
+            const safeSpeed = Math.sqrt(Math.max(0, 2 * spec.decel * 0.55 * (distToStop - 1.2)));
+            desiredMax = Math.min(desiredMax, safeSpeed);
+            a.isBraking = true;
+          }
+        } else if (sigState === 'yellow' && distToStop > 5.5) {
+          const safeSpeed = Math.sqrt(Math.max(0, 2 * spec.decel * 0.65 * (distToStop - 1.0)));
+          desiredMax = Math.min(desiredMax, safeSpeed);
+          a.isBraking = true;
+        }
+      }
+
+      // Integrate velocity & position smoothly across substeps with static-obstacle guard
+      if (delta > 0) {
+        for (let st = 0; st < steps.length; st++) {
+          const sdt = steps[st];
+          if (a.speed < desiredMax) {
+            a.speed = Math.min(desiredMax, a.speed + spec.accel * sdt);
+          } else {
+            a.speed = Math.max(desiredMax, a.speed - spec.decel * sdt);
+          }
+
+          if (a.speed < 0.8) a.waitTimeSec += sdt;
+          else a.waitTimeSec = Math.max(0, a.waitTimeSec - sdt * 0.5);
+
+          const nextT = a.t + (a.speed * sdt) / a.route.length;
+          if (!a.route.isElevated) {
+            // Permanent invariant: never step onto a building, construction site or flyover pillar
+            const clampedNext = a.route.closed ? (nextT >= 1 ? nextT - 1 : nextT) : Math.min(1, nextT);
+            a.route.curve.getPointAt(clampedNext, tmpPos);
+            if (isBlockedByStaticObstacle(tmpPos.x, tmpPos.y, tmpPos.z, 0.25)) {
+              a.speed = 0;
+              a.isBraking = true;
+              break;
+            }
+          }
+
+          a.t = nextT;
+          if (a.route.closed) {
+            if (a.t >= 1) a.t -= 1;
+          } else {
+            // Smooth connected turnaround across ALL 8 elevated Flyover lanes (only if entry space is free!)
+            if (a.t >= 0.992) {
+              const targetReturn =
+                a.route.id === 'skyway-eb'
+                  ? skywayEtoS || skywayWB
+                  : a.route.id === 'skyway-eb-outer'
+                    ? routes.find((r) => r.id === 'skyway-wb-outer') || skywayWB
+                    : a.route.id === 'skyway-wb'
+                      ? skywayWtoS || skywayEB
+                      : a.route.id === 'skyway-wb-outer'
+                        ? routes.find((r) => r.id === 'skyway-eb-outer') || skywayEB
+                        : a.route.id === 'skyway-w-to-s'
+                          ? skywayStoE
+                          : a.route.id === 'skyway-s-to-e'
+                            ? skywayEtoS || skywayWB
+                            : a.route.id === 'skyway-e-to-s'
+                              ? skywayStoW || skywayStoE
+                              : a.route.id === 'skyway-s-to-w'
+                                ? skywayEB
+                                : skywayEB;
+              if (targetReturn) {
+                const entryReq = (spec.length + spec.minGap + 5) / targetReturn.length;
+                const entryClear = !agents.some(
+                  (o) => o.id !== a.id && o.route.id === targetReturn.id && o.t < entryReq
+                );
+                if (entryClear) {
+                  a.route = targetReturn;
+                  a.t = 0.008;
+                  a.speed = Math.min(a.speed, 6.5);
+                } else {
+                  a.t = 0.992;
+                  a.speed = 0;
+                  a.isBraking = true;
+                }
+              } else {
+                a.t = 0.992;
+                a.speed = 0;
+              }
+            }
+          }
+        }
+      }
+
+      if (a.speed < 1.0) totalQueued += 1;
+      speedSum += a.speed;
+
+      // Update 3D transform & frame-rate-independent quaternion slerp orientation (no snap/wobble!)
+      const grp = groupRefs.current[i];
+      if (!grp) continue;
+      const safeT = THREE.MathUtils.clamp(a.t, 0, 1);
+      a.route.curve.getPointAt(safeT, tmpPos);
+      a.route.curve.getTangentAt(safeT, tmpTan);
+      grp.position.copy(tmpPos);
+      tmpLook.copy(tmpPos).add(tmpTan);
+      // Match subtle superelevation roll banking on Circular Loop & Railway-Side ramps so tires stay flush
+      if (a.route.isElevated && a.route.id.startsWith('loop-')) {
+        const kBank = getSignedCurvatureAt(a.route.curve, safeT);
+        const isRampCircuit = a.route.id === 'loop-rail-grand-circuit' || a.route.id === 'loop-north-ramps-circuit';
+        const bankMax = isRampCircuit ? 0.032 : 0.049;
+        const bankAngle = THREE.MathUtils.clamp(kBank * 1.45, -bankMax, bankMax);
+        const bankFade = isRampCircuit
+          ? THREE.MathUtils.clamp((tmpPos.y - 0.6) / 2.2, 0, 1)
+          : 1;
+        tmpTan.normalize();
+        tmpUp.set(0, 1, 0).applyAxisAngle(tmpTan, bankAngle * bankFade);
+      } else {
+        tmpUp.set(0, 1, 0);
+      }
+      tmpMat.lookAt(tmpLook, tmpPos, tmpUp);
+      tmpQuat.setFromRotationMatrix(tmpMat);
+      if (delta > 0) {
+        const slerpAlpha = 1 - Math.exp(-10 * delta);
+        grp.quaternion.slerp(tmpQuat, slerpAlpha);
+      } else {
+        grp.quaternion.copy(tmpQuat);
+      }
+      trackedVehicles.push({
+        id: a.id,
+        label: (a.isEmergencyActive || a.category === 'ambulance' || a.category === 'police' || a.category === 'fire'
+          ? 'EMG'
+          : 'VEH') as 'VEH' | 'EMG',
+        position: tmpPos.clone(),
+      });
+
+      // Detect upcoming corner turn for blinking turn indicators (clamped on open flyover routes!)
+      const lookT = a.route.closed
+        ? (a.t + 10 / a.route.length) % 1
+        : Math.min(0.999, a.t + 10 / a.route.length);
+      a.route.curve.getTangentAt(lookT, tmpNextTan);
+      const crossY = tmpTan.x * tmpNextTan.z - tmpTan.z * tmpNextTan.x;
+      a.isTurning = Math.abs(crossY) > 0.14;
+
+      // Time-based Vehicle Lights: STRICTLY OFF in clear daytime, smooth ramp through sunrise/sunset,
+      // full ON at night (with brake lights activating strictly when slowing/stopping!).
+      const lr = lightRefs.current[i];
+      if (lr) {
+        const weatherNeed =
+          env.weatherMode === 'thunderstorm' ? 0.65 : env.weatherMode === 'fog' ? 0.48 : env.weatherMode === 'rain' ? 0.34 : 0.0;
+        const rawN = Math.max(dn.nightFactor, weatherNeed);
+        const nt = Math.max(0, Math.min(1, (rawN - 0.14) / 0.58));
+        const smoothNight = nt * nt * (3 - 2 * nt);
+
+        const tailBase = 0.92 * smoothNight;
+        const brakeIntensity = a.isBraking ? Math.max(2.9, tailBase + 2.65) : tailBase;
+        if (lr.brakeLeft) (lr.brakeLeft.material as THREE.MeshStandardMaterial).emissiveIntensity = brakeIntensity;
+        if (lr.brakeRight) (lr.brakeRight.material as THREE.MeshStandardMaterial).emissiveIntensity = brakeIntensity;
+
+        const headIntensity = 2.65 * smoothNight;
+        if (lr.headLeft) (lr.headLeft.material as THREE.MeshStandardMaterial).emissiveIntensity = headIntensity;
+        if (lr.headRight) (lr.headRight.material as THREE.MeshStandardMaterial).emissiveIntensity = headIntensity;
+
+        if (lr.headBeam) {
+          lr.headBeam.visible = smoothNight > 0.03;
+          (lr.headBeam.material as THREE.MeshBasicMaterial).opacity = 0.68 * smoothNight;
+        }
+
+        const blinkOn = a.isTurning && Math.sin(realTime * 8 + i) > 0;
+        if (lr.blinkerLeft) {
+          (lr.blinkerLeft.material as THREE.MeshStandardMaterial).emissiveIntensity = blinkOn && crossY < 0 ? 2.6 : 0;
+        }
+        if (lr.blinkerRight) {
+          (lr.blinkerRight.material as THREE.MeshStandardMaterial).emissiveIntensity = blinkOn && crossY > 0 ? 2.6 : 0;
+        }
+
+        if (lr.emergencyBarA && lr.emergencyBarB) {
+          const flash = Math.sin(realTime * 16 + i * 1.9) > 0;
+          const activeBoost = a.isEmergencyActive ? 1.0 : 0.45 * (0.4 + 0.6 * smoothNight);
+          (lr.emergencyBarA.material as THREE.MeshStandardMaterial).emissiveIntensity = (flash ? 3.8 : 0.25) * activeBoost;
+          (lr.emergencyBarB.material as THREE.MeshStandardMaterial).emissiveIntensity = (flash ? 0.25 : 3.8) * activeBoost;
+        }
+      }
+    }
+
+    // 4. Publish throttled live telemetry to Zustand (~every 350ms, zero React spam!)
+    if (realTime - lastTelemetryRef.current >= 0.35) {
+      lastTelemetryRef.current = realTime;
+      const countsByCategory: Record<VehicleCategory, number> = {
+        sedan: 0,
+        suv: 0,
+        hatchback: 0,
+        taxi: 0,
+        motorbike: 0,
+        van: 0,
+        truck: 0,
+        bus: 0,
+        ambulance: 0,
+        police: 0,
+        fire: 0,
+      };
+      let emergencyActiveCount = 0;
+      for (const a of agents) {
+        countsByCategory[a.category] += 1;
+        if (a.isEmergencyActive) emergencyActiveCount += 1;
+      }
+
+      const jTel = controller.getTelemetry(queues);
+      const overallCongestion: CongestionLevel =
+        totalQueued >= 16 ? 'heavy' : totalQueued >= 7 ? 'moderate' : 'low';
+
+      const avgSpeedKmh = Math.round((speedSum / Math.max(1, agents.length)) * 3.6);
+      cctvBridge.vehicles = trackedVehicles;
+
+      tStore.publishTelemetry({
+        totalActiveVehicles: agents.length,
+        averageSpeedKmh: avgSpeedKmh,
+        totalQueuedVehicles: totalQueued,
+        overallCongestion,
+        countsByCategory,
+        junctions: jTel,
+        zones: [
+          { zoneId: 'J1', label: 'Zone A · Downtown', activeCount: jTel.J1.queueNS + jTel.J1.queueEW + 6, avgWaitSec: Math.round(jTel.J1.queueNS * 2.1 + 4), congestion: jTel.J1.congestion },
+          { zoneId: 'J2', label: 'Zone B · Greenview', activeCount: jTel.J2.queueNS + jTel.J2.queueEW + 4, avgWaitSec: Math.round(jTel.J2.queueNS * 1.8 + 3), congestion: jTel.J2.congestion },
+          { zoneId: 'J3', label: 'Zone C · Tech/Log', activeCount: jTel.J3.queueNS + jTel.J3.queueEW + 5, avgWaitSec: Math.round(jTel.J3.queueEW * 2.4 + 5), congestion: jTel.J3.congestion },
+          { zoneId: 'J4', label: 'Zone D · Medical', activeCount: jTel.J4.queueNS + jTel.J4.queueEW + 4, avgWaitSec: Math.round(jTel.J4.queueEW * 1.9 + 3), congestion: jTel.J4.congestion },
+        ],
+        emergencyActiveCount,
+      });
+    }
+  });
+
+  return (
+    <group name="atlas-traffic-manager">
+      {agents.map((a, i) => (
+        <group
+          key={a.id}
+          ref={(el) => {
+            groupRefs.current[i] = el;
+          }}
+        >
+          <ProceduralVehicleModel
+            category={a.category}
+            color={a.color}
+            onLightsRef={(r) => {
+              lightRefs.current[i] = r;
+            }}
+          />
+        </group>
+      ))}
+    </group>
+  );
+};

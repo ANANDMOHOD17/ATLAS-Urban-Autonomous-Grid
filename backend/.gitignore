@@ -1,0 +1,12 @@
+# Local secrets, SQLite database, sample test media & runtime keys — NEVER commit!
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.mp4
+data/evidence/
+data/.vault.key
+data/.token.key
+data/bootstrap_access.local
+.env
+__pycache__/
+*.pyc

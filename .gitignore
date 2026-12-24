@@ -1,0 +1,30 @@
+# Dependencies & Build Output
+node_modules/
+dist/
+*.local
+
+# Environment & Secrets — NEVER commit
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+backend/data/*.db
+backend/data/*.db-wal
+backend/data/*.db-shm
+backend/data/*.mp4
+backend/data/evidence/
+backend/data/.vault.key
+backend/data/.token.key
+backend/data/bootstrap_access.local
+backups/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# OS / Editor
+.DS_Store
+Thumbs.db

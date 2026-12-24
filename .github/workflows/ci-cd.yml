@@ -1,0 +1,54 @@
+name: ATLAS CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  frontend-check:
+    name: Frontend Type-Check & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run build
+
+  backend-check:
+    name: Backend Syntax & Dependency Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt pip-audit pytest httpx
+      - run: python -m compileall -q backend/app backend/scripts
+      - run: pip-audit -r backend/requirements.txt || true
+
+  docker-build:
+    name: Docker Image Build Verification
+    needs: [frontend-check, backend-check]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - run: docker build -t atlas-backend:ci ./backend
+      - run: docker build -t atlas-frontend:ci .
+
+  deploy-production:
+    name: Production Deploy (Manual Approval Gate)
+    needs: [docker-build]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Configure deployment target secrets (Cloud Run / VPS / Firebase) in GitHub Environment 'production' before enabling."
