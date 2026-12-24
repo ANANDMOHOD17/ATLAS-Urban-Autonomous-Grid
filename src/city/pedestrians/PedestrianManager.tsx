@@ -134,18 +134,6 @@ export const PedestrianManager: React.FC = () => {
           [b00.maxX - 4, b00.maxZ - 1.8],
         ],
       },
-      // Central Railway Station Forecourt
-      {
-        id: 'rail-forecourt',
-        closed: false,
-        points: [
-          [-38, 138.5],
-          [-16, 138.5],
-          [0, 138.5],
-          [16, 138.5],
-          [38, 138.5],
-        ],
-      },
       // Hospital South Sidewalk & Entrance Approach (Zone D)
       {
         id: 'hospital-walk',

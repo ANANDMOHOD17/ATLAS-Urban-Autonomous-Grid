@@ -14,7 +14,6 @@ const ROW_1: { id: CameraPresetId; label: string; icon: React.ReactNode }[] = [
 
 const ROW_2: { id: CameraPresetId; label: string; icon: React.ReactNode }[] = [
   { id: 'flyover-skyway', label: 'Flyover Skyway', icon: <Route className="w-3.5 h-3.5" /> },
-  { id: 'circular-loop', label: 'Circular Loop', icon: <Compass className="w-3.5 h-3.5" /> },
   { id: 'railway-station', label: 'Railway Station', icon: <Navigation className="w-3.5 h-3.5" /> },
 ];
 

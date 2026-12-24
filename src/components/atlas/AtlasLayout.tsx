@@ -8,7 +8,6 @@ import { computeDayNightState } from '../../environment/dayNight/dayNightCycle';
 import { AtlasIntro } from './AtlasIntro';
 import { CommandMenuBar } from './CommandMenuBar';
 import { CameraPresetBar } from './CameraPresetBar';
-import { ExplorationControlsHUD } from './ExplorationControlsHUD';
 import { ZoneTelemetryPanel } from './ZoneTelemetryPanel';
 import { TrafficSignalsPanel } from './TrafficSignalsPanel';
 import { CenterDrawers } from './CenterDrawers';
@@ -235,7 +234,6 @@ export const AtlasLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         <>
           <CommandMenuBar />
           {!tourActive && <CameraPresetBar />}
-          {!tourActive && <ExplorationControlsHUD />}
           {!tourActive && <ZoneTelemetryPanel />}
           {!tourActive && <TrafficSignalsPanel />}
           {!tourActive && <CenterDrawers />}

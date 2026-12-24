@@ -397,20 +397,25 @@ export const RAILWAY_SIDE_RAMPS: {
 // CENTRAL RAILWAY STATION CONFIGURATION
 // ============================================================================
 export const RAILWAY_CONFIG = {
-  corridorMinX: -260,
-  corridorMaxX: 260,
+  corridorMinX: -256,
+  corridorMaxX: 256,
   stationCenter: [0, 0, 148] as [number, number, number],
   stationWidth: 78,
   stationDepth: 16,
   stationHeight: 12.5,
+  // Exact millimeter-matched Indian BG clearances (~0.23m step gap between train & platform coping!)
   platforms: [
-    { id: 'platform-1', z: 158.6, width: 132, depth: 5.2 },
-    { id: 'platform-2', z: 171.8, width: 132, depth: 5.4 },
+    { id: 'platform-1', label: 'PF 1', z: 159.0, width: 136, depth: 6.0 },
+    { id: 'platform-2', label: 'PF 2', z: 172.25, width: 136, depth: 6.9 },
   ],
-  trackZs: [163.5, 167.2, 176.8, 180.5],
+  trackZs: [163.55, 167.25, 177.25, 181.25],
   trackGauge: 1.55,
-  expressTrainTrackZ: 163.5,
-  commuterTrainTrackZ: 176.8,
+  expressTrainTrackZ: 163.55,
+  shatabdiTrainTrackZ: 167.25,
+  commuterTrainTrackZ: 177.25,
+  loopTrackZ: 181.25,
+  contactWireY: 5.3,
+  fobX: 12,
 } as const;
 
 // ============================================================================
@@ -484,10 +489,10 @@ export const CAMERA_PRESETS: CameraPresetConfig[] = [
     id: 'railway-station',
     label: 'Railway Station',
     district: 'railway',
-    landmark: 'Central Railway Station',
-    description: 'Vaulted concourse terminal, illuminated signage, overhead catenary tracks and express trains.',
-    position: [68, 26, 206],
-    target: [0, 6, 154],
+    landmark: 'ATLAS Central Railway Station',
+    description: 'Clean 3D railway station exterior with arched entrance, two sheltered platforms, foot overbridge, overhead wires and silent looping train.',
+    position: [-56, 22, 198],
+    target: [2, 4.0, 159],
   },
 ];
 
