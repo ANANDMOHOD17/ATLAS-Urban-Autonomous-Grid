@@ -2,6 +2,7 @@ services:
   - type: web
     name: atlas-smart-city-backend
     runtime: docker
+    branch: main
     rootDir: backend
     dockerfilePath: ./Dockerfile
     plan: free
