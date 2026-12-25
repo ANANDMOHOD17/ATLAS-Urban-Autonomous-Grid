@@ -437,7 +437,7 @@ export const CAMERA_PRESETS: CameraPresetConfig[] = [
     district: 'greenview',
     landmark: 'Greenview Central Park & Fountain',
     description: 'Landscaped park with diagonal walkways, illuminated water fountain and ornamental trees.',
-    position: [-32, 34, -8],
+    position: [-46, 26, -15],
     target: [-32, 2.5, -34],
   },
   {

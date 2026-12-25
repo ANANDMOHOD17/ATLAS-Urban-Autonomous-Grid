@@ -11,6 +11,7 @@ import { BackendStatusBanner } from './BackendStatusBanner';
 import { CameraPresetBar } from './CameraPresetBar';
 import { ZoneTelemetryPanel } from './ZoneTelemetryPanel';
 import { TrafficSignalsPanel } from './TrafficSignalsPanel';
+import { SelectedPlaceCard } from './SelectedPlaceCard';
 import { CenterDrawers } from './CenterDrawers';
 import { GuidedTourCard } from './GuidedTourCard';
 import { CameraManagementPanel } from '../cameras/CameraManagementPanel';
@@ -64,6 +65,7 @@ export const AtlasLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const setMobileSheet = useAtlasStore((s) => s.setMobileSheet);
   const tourActive = useAtlasStore((s) => s.tourActive);
   const exitTour = useAtlasStore((s) => s.exitTour);
+  const cctvExpanded = useAtlasStore((s) => s.cctvExpanded);
   const setCctvExpanded = useAtlasStore((s) => s.setCctvExpanded);
   const activeDrawer = useAtlasStore((s) => s.activeDrawer);
   const setActiveDrawer = useAtlasStore((s) => s.setActiveDrawer);
@@ -100,6 +102,8 @@ export const AtlasLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const isDay = computeDayNightState(cityTimeHours).isDay;
 
   const setCinematicActive = useCityStore((s) => s.setCinematicActive);
+  const selectedObject = useEventStore((s) => s.selectedObject);
+  const setSelectedObject = useEventStore((s) => s.setSelectedObject);
   const ambActive = useEventStore((s) => s.ambulance.active);
   const accActive = useEventStore((s) => s.accident.active);
 
@@ -137,6 +141,7 @@ export const AtlasLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         toggleTeaser();
       } else if (e.key === 'Escape') {
         if (authDialogOpen) setAuthDialogOpen(false);
+        else if (cctvExpanded) setCctvExpanded(false);
         else if (twinOpen) setTwinOpen(false);
         else if (analyticsOpen) setAnalyticsOpen(false);
         else if (commandOpen) setCommandOpen(false);
@@ -149,14 +154,12 @@ export const AtlasLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         else if (privacyOpen) setPrivacyOpen(false);
         else if (edgeAiOpen) setEdgeAiOpen(false);
         else if (cameraView !== 'none') setCameraView('none');
-        else if (teaserActive) setTeaserActive(false);
-        else if (menuOpen) setMenuOpen(false);
         else if (tourActive) exitTour();
         else if (activeDrawer !== 'none') setActiveDrawer('none');
-        else {
-          setCctvExpanded(false);
-          setMobileSheet('none');
-        }
+        else if (selectedObject) setSelectedObject(null);
+        else if (mobileSheet !== 'none') setMobileSheet('none');
+        else if (teaserActive) setTeaserActive(false);
+        else if (menuOpen) setMenuOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -171,7 +174,11 @@ export const AtlasLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     exitTour,
     activeDrawer,
     setActiveDrawer,
+    cctvExpanded,
     setCctvExpanded,
+    selectedObject,
+    setSelectedObject,
+    mobileSheet,
     setMobileSheet,
     authDialogOpen,
     setAuthDialogOpen,
@@ -238,6 +245,7 @@ export const AtlasLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           {!tourActive && <CameraPresetBar />}
           {!tourActive && <ZoneTelemetryPanel />}
           {!tourActive && <TrafficSignalsPanel />}
+          {!tourActive && <SelectedPlaceCard />}
           {!tourActive && <CenterDrawers />}
           <GuidedTourCard />
           <CameraManagementPanel />

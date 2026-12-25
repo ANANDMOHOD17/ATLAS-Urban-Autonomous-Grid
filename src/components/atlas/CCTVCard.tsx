@@ -10,6 +10,7 @@ import {
 import { useEnvironmentStore } from '../../store/environmentStore';
 import { computeDayNightState } from '../../environment/dayNight/dayNightCycle';
 import { cctvBridge } from '../../city/cctv/cctvBridge';
+import { closeAllPanels } from '../../store/modalManager';
 
 /**
  * Live Secondary CCTV Feed Card + Big Size Theater View Modal
@@ -112,7 +113,12 @@ export const CCTVCard: React.FC<{ compactMini?: boolean }> = ({ compactMini = fa
     </div>
   );
 
-  const displayLatency = latencyMs > 0 ? latencyMs.toFixed(1) : '5.1';
+  const openExpanded = () => {
+    closeAllPanels('cctv');
+    setCctvExpanded(true);
+  };
+
+  const displayLatency = latencyMs > 0 ? latencyMs.toFixed(1) : '—';
 
   return (
     <>
@@ -132,7 +138,7 @@ export const CCTVCard: React.FC<{ compactMini?: boolean }> = ({ compactMini = fa
             <span>{allowed ? `REC · ${meta.camId}` : `LOCKED · ${meta.camId}`}</span>
           </div>
           <button
-            onClick={() => setCctvExpanded(true)}
+            onClick={openExpanded}
             aria-label="Open Big Size Theater View"
             className="px-2.5 py-0.5 rounded-full bg-[#2563eb] hover:bg-blue-700 text-white text-[10px] font-semibold flex items-center gap-1 transition"
           >
@@ -143,7 +149,7 @@ export const CCTVCard: React.FC<{ compactMini?: boolean }> = ({ compactMini = fa
 
         {/* Feed Viewport */}
         <button
-          onClick={() => setCctvExpanded(true)}
+          onClick={openExpanded}
           className="relative w-full aspect-video rounded-xl overflow-hidden bg-[#0a1324] block text-left"
         >
           {allowed ? (
@@ -151,21 +157,21 @@ export const CCTVCard: React.FC<{ compactMini?: boolean }> = ({ compactMini = fa
               <canvas ref={smallRef} width={640} height={360} className="w-full h-full block object-cover" />
               {renderBoxes()}
               {/* Top-left REC LIVE */}
-              <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-black/60 text-white font-mono text-[8.5px] font-semibold flex items-center gap-1">
+              <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-black/65 text-white font-mono text-[8px] font-semibold flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-                REC LIVE
+                SIM · LIVE
               </span>
               {/* Top-right clock + inference ms */}
-              <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-black/60 text-white font-mono text-[8.5px]">
+              <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-black/65 text-white font-mono text-[8px]">
                 {clockText} · {displayLatency}ms
               </span>
               {/* Bottom-left junction */}
-              <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-black/65 text-white font-mono text-[8.5px] flex items-center gap-1">
+              <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-black/65 text-white font-mono text-[8px] flex items-center gap-1">
                 <Video className="w-2.5 h-2.5" />
                 {meta.fullName}
               </span>
               {/* Bottom-right RAM ONLY */}
-              <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-black/65 text-emerald-300 font-mono text-[8.5px] font-semibold flex items-center gap-1">
+              <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-black/65 text-emerald-300 font-mono text-[8px] font-semibold flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                 RAM ONLY
               </span>
@@ -193,80 +199,99 @@ export const CCTVCard: React.FC<{ compactMini?: boolean }> = ({ compactMini = fa
           aria-modal="true"
           className="pointer-events-auto fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-md"
         >
-          <div className="w-full max-w-4xl rounded-3xl overflow-hidden border border-white/25 bg-slate-200/80 dark:bg-slate-900/85 backdrop-blur-xl shadow-2xl">
+          <div
+            className={`w-full max-w-4xl rounded-3xl overflow-hidden border shadow-2xl ${
+              isDay
+                ? 'border-slate-900/15 bg-slate-100/95 text-slate-900'
+                : 'border-white/20 bg-slate-900/95 text-white'
+            }`}
+          >
             {/* Modal Header */}
             <div
-              className={`px-5 py-3 flex flex-wrap items-center justify-between gap-3 border-b ${
-                isDay ? 'border-slate-900/12 text-slate-900 bg-white/75' : 'border-white/12 text-white bg-slate-900/85'
+              className={`px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap border-b ${
+                isDay ? 'border-slate-900/12 bg-white/80' : 'border-white/12 bg-slate-900/85'
               }`}
             >
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <span
-                  className={`px-2.5 py-1 rounded-full font-mono text-[10px] font-bold flex items-center gap-1.5 ${
+                  className={`px-2 py-0.5 rounded-full font-mono text-[9.5px] font-bold flex items-center gap-1.5 shrink-0 ${
                     allowed
-                      ? isDay ? 'bg-red-600/18 text-red-800 border border-red-600/35' : 'bg-red-500/20 text-red-300 border border-red-500/35'
-                      : 'bg-slate-500/20 text-slate-700'
+                      ? isDay ? 'bg-red-600/15 text-red-800 border border-red-600/35' : 'bg-red-500/20 text-red-300 border border-red-500/35'
+                      : isDay ? 'bg-slate-500/15 text-slate-700 border border-slate-500/30' : 'bg-white/10 text-slate-300 border border-white/20'
                   }`}
                 >
                   <span className={`w-1.5 h-1.5 rounded-full ${allowed ? 'bg-red-500 animate-pulse' : 'bg-slate-400'}`} />
-                  {allowed ? 'REC' : 'LOCKED'}
+                  {allowed ? 'SIM' : 'LOCKED'}
                 </span>
-                <div>
-                  <div className="text-xs font-bold">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold truncate">
                     {meta.camId} · {meta.shortTitle}
                   </div>
-                  <div className="font-mono text-[10px] opacity-70">
-                    {meta.fullName} · 720p HD · {clockText} · {displayLatency}ms
+                  <div className="font-mono text-[9.5px] opacity-70 truncate">
+                    {meta.fullName} · 720p Sim · {clockText} · {displayLatency}ms
                   </div>
                 </div>
               </div>
 
-              {/* Zone Switcher Tabs + All 4 Zones Multi-View */}
-              <div className="flex items-center gap-1 flex-wrap">
-                <button
-                  onClick={() => setQuadMode((q) => !q)}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 transition ${
-                    quadMode
-                      ? 'bg-emerald-600 text-white'
-                      : isDay
-                        ? 'bg-slate-900/8 hover:bg-slate-900/15 text-slate-800'
-                        : 'bg-white/10 hover:bg-white/20 text-white'
-                  }`}
-                >
-                  <Grid2x2 className="w-3 h-3" />
-                  All 4 Zones
-                </button>
-                {(['A', 'B', 'C', 'D'] as ZoneKey[]).map((z) => (
+              {/* Minimize Button */}
+              <button
+                type="button"
+                onClick={() => setCctvExpanded(false)}
+                className={`px-3 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1.5 border shrink-0 whitespace-nowrap transition ${
+                  isDay ? 'border-slate-900/20 bg-white/70 hover:bg-white' : 'border-white/20 bg-white/10 hover:bg-white/20'
+                }`}
+              >
+                <Minimize2 className="w-3.5 h-3.5" />
+                <span>Minimize</span>
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Camera List / Fixed Pole Switcher */}
+            <div
+              className={`px-4 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b ${
+                isDay ? 'border-slate-900/10 bg-slate-200/50' : 'border-white/10 bg-slate-950/60'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setQuadMode((q) => !q)}
+                className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap transition ${
+                  quadMode
+                    ? 'bg-emerald-600 text-white'
+                    : isDay
+                      ? 'bg-white/70 hover:bg-white text-slate-800 border border-slate-900/12'
+                      : 'bg-white/10 hover:bg-white/20 text-white border border-white/12'
+                }`}
+              >
+                <Grid2x2 className="w-3 h-3" />
+                All 4 Zones
+              </button>
+              {(['A', 'B', 'C', 'D'] as ZoneKey[]).map((z) => {
+                const zMeta = ATLAS_ZONES[z];
+                const zAllowed = isZoneAllowedForRole(activeRole, z);
+                return (
                   <button
                     key={z}
+                    type="button"
                     onClick={() => {
                       setQuadMode(false);
                       setSelectedZone(z);
                     }}
-                    className={`px-3 py-1 rounded-full text-[11px] font-semibold transition ${
+                    className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition ${
                       !quadMode && selectedZone === z
                         ? 'bg-[#2563eb] text-white'
                         : isDay
-                          ? 'bg-slate-900/8 hover:bg-slate-900/15 text-slate-800'
-                          : 'bg-white/10 hover:bg-white/20 text-white'
+                          ? 'bg-white/70 hover:bg-white text-slate-800 border border-slate-900/12'
+                          : 'bg-white/10 hover:bg-white/20 text-white border border-white/12'
                     }`}
                   >
-                    Zone {z}
+                    <span className={`w-1.5 h-1.5 rounded-full ${zAllowed ? 'bg-emerald-400' : 'bg-slate-400'}`} />
+                    <span>{zMeta.camId}</span>
+                    <span className="opacity-70 font-normal hidden sm:inline">· {zMeta.junctionId}</span>
                   </button>
-                ))}
-              </div>
-
-              {/* Minimize Button */}
-              <button
-                onClick={() => setCctvExpanded(false)}
-                className={`px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 border ${
-                  isDay ? 'border-slate-900/20 bg-white/60 hover:bg-white/85' : 'border-white/20 bg-white/10 hover:bg-white/20'
-                }`}
-              >
-                <Minimize2 className="w-3.5 h-3.5" />
-                Minimize
-                <X className="w-3.5 h-3.5" />
-              </button>
+                );
+              })}
             </div>
 
             {/* Modal Video Stage */}
@@ -309,14 +334,22 @@ export const CCTVCard: React.FC<{ compactMini?: boolean }> = ({ compactMini = fa
                 <>
                   <canvas ref={largeRef} width={1280} height={720} className="w-full h-full block object-contain" />
                   {renderBoxes()}
-                  <span className="absolute bottom-3 left-3 px-3 py-1 rounded-full bg-black/70 text-white font-mono text-[10px] font-semibold flex items-center gap-1.5 border border-white/15">
-                    <Video className="w-3 h-3" />
-                    {meta.fullName} · ON-DEVICE VISION
-                  </span>
-                  <span className="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-black/70 text-emerald-300 font-mono text-[10px] font-semibold flex items-center gap-1.5 border border-emerald-400/30">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                    RAM ONLY · ZERO CLOUD VIDEO
-                  </span>
+                  <div className="pointer-events-none absolute inset-x-2.5 sm:inset-x-3 bottom-2.5 sm:bottom-3 flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate px-2.5 sm:px-3 py-1 rounded-full bg-black/70 text-white font-mono text-[9px] sm:text-[10px] font-semibold flex items-center gap-1.5 border border-white/15">
+                      <Video className="w-3 h-3 shrink-0" />
+                      <span className="truncate">
+                        {meta.fullName}
+                        <span className="hidden sm:inline"> · SIMULATED FEED</span>
+                      </span>
+                    </span>
+                    <span className="shrink-0 whitespace-nowrap px-2.5 sm:px-3 py-1 rounded-full bg-black/70 text-emerald-300 font-mono text-[9px] sm:text-[10px] font-semibold flex items-center gap-1.5 border border-emerald-400/30">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                      <span>
+                        RAM ONLY
+                        <span className="hidden sm:inline"> · ZERO CLOUD VIDEO</span>
+                      </span>
+                    </span>
+                  </div>
                 </>
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center text-white p-6 text-center">

@@ -89,10 +89,12 @@ export const CameraAuthDialog: React.FC = () => {
           {!mfaRequired ? (
             <>
               <div>
-                <label className="block text-[10.5px] font-semibold uppercase tracking-wider opacity-75 mb-1">
+                <label htmlFor="atlas-auth-username" className="block text-[10.5px] font-semibold uppercase tracking-wider opacity-75 mb-1">
                   Username
                 </label>
                 <input
+                  id="atlas-auth-username"
+                  name="username"
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
@@ -108,10 +110,12 @@ export const CameraAuthDialog: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[10.5px] font-semibold uppercase tracking-wider opacity-75 mb-1">
+                <label htmlFor="atlas-auth-password" className="block text-[10.5px] font-semibold uppercase tracking-wider opacity-75 mb-1">
                   Password
                 </label>
                 <input
+                  id="atlas-auth-password"
+                  name="password"
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -129,9 +133,12 @@ export const CameraAuthDialog: React.FC = () => {
           ) : (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between text-[10.5px]">
-                <span className="font-semibold uppercase tracking-wider opacity-75">
+                <label
+                  htmlFor={useRecovery ? 'atlas-auth-recovery' : 'atlas-auth-totp'}
+                  className="font-semibold uppercase tracking-wider opacity-75"
+                >
                   {useRecovery ? 'One-Time Recovery Code' : '6-Digit Authenticator Code'}
-                </span>
+                </label>
                 <button
                   type="button"
                   onClick={() => {
@@ -146,6 +153,8 @@ export const CameraAuthDialog: React.FC = () => {
               </div>
               {useRecovery ? (
                 <input
+                  id="atlas-auth-recovery"
+                  name="recoveryCode"
                   type="text"
                   value={recoveryCode}
                   onChange={(e) => setRecoveryCode(e.target.value)}
@@ -160,6 +169,8 @@ export const CameraAuthDialog: React.FC = () => {
                 />
               ) : (
                 <input
+                  id="atlas-auth-totp"
+                  name="totpCode"
                   type="text"
                   inputMode="numeric"
                   maxLength={8}

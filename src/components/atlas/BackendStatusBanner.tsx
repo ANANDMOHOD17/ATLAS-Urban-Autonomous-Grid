@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, X } from 'lucide-react';
 import { useBackendStore } from '../../services/backendConnector';
 import { useEnvironmentStore } from '../../store/environmentStore';
+import { useAtlasStore } from '../../store/atlasStore';
 import { computeDayNightState } from '../../environment/dayNight/dayNightCycle';
 
 /**
@@ -17,6 +18,7 @@ export const BackendStatusBanner: React.FC = () => {
   const retryNow = useBackendStore((s) => s.retryNow);
 
   const cityTimeHours = useEnvironmentStore((s) => s.cityTimeHours);
+  const menuOpen = useAtlasStore((s) => s.menuOpen);
   const isDay = computeDayNightState(cityTimeHours).isDay;
 
   const [dismissedError, setDismissedError] = useState(false);
@@ -44,7 +46,9 @@ export const BackendStatusBanner: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className={`pointer-events-auto fixed top-3 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] px-3 py-1.5 rounded-full border shadow-lg flex items-center gap-2 text-[11px] font-medium ${glass}`}
+      className={`pointer-events-auto fixed ${
+        menuOpen ? 'top-16' : 'top-14 sm:top-3'
+      } left-1/2 -translate-x-1/2 z-50 max-w-[92vw] px-3 py-1.5 rounded-full border shadow-lg flex items-center gap-2 text-[11px] font-medium ${glass}`}
     >
       {(status === 'checking' || status === 'starting') && (
         <>
@@ -74,7 +78,11 @@ export const BackendStatusBanner: React.FC = () => {
           <button
             type="button"
             onClick={retryNow}
-            className="px-2 py-0.5 rounded-full bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 flex items-center gap-1 text-[10px] font-semibold shrink-0"
+            className={`px-2 py-0.5 rounded-full border flex items-center gap-1 text-[10px] font-semibold shrink-0 transition ${
+              isDay
+                ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-600/40 text-rose-800'
+                : 'bg-rose-500/20 hover:bg-rose-500/35 border-rose-400/40 text-rose-200'
+            }`}
           >
             <RefreshCw className="w-2.5 h-2.5" />
             Retry

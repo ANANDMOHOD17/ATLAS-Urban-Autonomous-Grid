@@ -342,23 +342,30 @@ export const MedicalCivicDistrict: React.FC = () => {
       <group position={[b03.maxX - 12, ELEV.sidewalk, b03.maxZ - 14]}>
         <mesh position={[0, 4.6, 0]} castShadow receiveShadow>
           <boxGeometry args={[16, 9.2, 13]} />
-          <meshStandardMaterial color="#b34946" roughness={0.72} />
+          <meshStandardMaterial color="#7a2926" roughness={0.78} />
         </mesh>
-        {/* Red fire bay cornice */}
-        <mesh position={[0, 9.3, 0]} material={shared.redGlow}>
-          <boxGeometry args={[16.5, 0.35, 13.5]} />
+        {/* Slate parapet roof cap (prevents flat pink/salmon night roof!) */}
+        <mesh position={[0, 9.36, 0]} material={shared.steelDark} castShadow receiveShadow>
+          <boxGeometry args={[16.5, 0.36, 13.5]} />
+        </mesh>
+        {/* Subtle front accent strip */}
+        <mesh position={[0, 9.18, 6.56]} material={shared.markingRed}>
+          <boxGeometry args={[16.1, 0.22, 0.08]} />
         </mesh>
         {/* Apparatus Bay Doors */}
         {[-4.4, 0, 4.4].map((bx) => (
           <mesh key={`fbay-${bx}`} position={[bx, 2.4, 6.58]}>
             <boxGeometry args={[3.3, 4.6, 0.14]} />
-            <meshStandardMaterial color="#991b1b" emissive="#dc2626" emissiveIntensity={0.08} />
+            <meshStandardMaterial color="#591816" emissive="#dc2626" emissiveIntensity={0.05} roughness={0.55} />
           </mesh>
         ))}
-        {/* Hose Drying Tower */}
-        <mesh position={[6.2, 10.5, -4]} castShadow>
+        {/* Hose Drying Tower with slate cap */}
+        <mesh position={[6.2, 10.5, -4]} castShadow receiveShadow>
           <boxGeometry args={[3.6, 11.5, 3.6]} />
-          <meshStandardMaterial color="#c95e5b" roughness={0.74} />
+          <meshStandardMaterial color="#692320" roughness={0.8} />
+        </mesh>
+        <mesh position={[6.2, 16.38, -4]} material={shared.steelDark}>
+          <boxGeometry args={[3.9, 0.3, 3.9]} />
         </mesh>
         <mesh position={[0, 7.4, 6.72]}>
           <boxGeometry args={[7.4, 2.0, 0.24]} />

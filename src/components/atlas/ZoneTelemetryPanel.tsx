@@ -38,7 +38,7 @@ export const ZoneTelemetryPanel: React.FC<{ mobileDrawer?: boolean }> = ({ mobil
   const isDay = computeDayNightState(cityTimeHours).isDay;
 
   const junctions = useTrafficStore((s) => s.junctions);
-  const totalVehicles = useTrafficStore((s) => s.totalActiveVehicles);
+  const zones = useTrafficStore((s) => s.zones);
   const avgSpeed = useTrafficStore((s) => s.averageSpeedKmh);
 
   const amb = useEventStore((s) => s.ambulance);
@@ -52,10 +52,16 @@ export const ZoneTelemetryPanel: React.FC<{ mobileDrawer?: boolean }> = ({ mobil
 
   const meta = ATLAS_ZONES[selectedZone];
   const j = junctions[meta.junctionId];
+  const zStat = zones.find((z) => z.zoneId === meta.junctionId);
   const jQueue = (j?.queueNS ?? 0) + (j?.queueEW ?? 0);
-  const zoneVeh = Math.max(4, Math.round(totalVehicles * (selectedZone === 'A' ? 0.34 : 0.24) + jQueue));
-  const densityPct = Math.min(98, Math.max(12, Math.round((zoneVeh / 25) * 100)));
-  const speedDisplay = avgSpeed > 0 ? Math.min(62, Math.max(18, Math.round(avgSpeed))) : 54;
+  const zoneVeh = zStat?.activeCount ?? jQueue;
+  const densityPct = Math.min(98, Math.max(zoneVeh > 0 ? 8 : 0, Math.round((zoneVeh / 18) * 100)));
+  const speedDisplay =
+    zStat && zStat.activeCount > 0 && typeof zStat.avgSpeedKmh === 'number'
+      ? Math.min(65, Math.max(0, Math.round(zStat.avgSpeedKmh)))
+      : avgSpeed > 0
+        ? Math.min(65, Math.max(0, Math.round(avgSpeed)))
+        : 0;
   const savedKwh = (meta.baseSavedKwh + (isDay ? 0 : 1.5)).toFixed(1);
   const surgeActive = gridSurges[selectedZone];
   const gridLoadKw = surgeActive
@@ -140,7 +146,12 @@ export const ZoneTelemetryPanel: React.FC<{ mobileDrawer?: boolean }> = ({ mobil
             onClick={toggleLiveMetrics}
             className="w-full flex items-center justify-between text-[12px] font-bold mb-2"
           >
-            <span>Live Metrics</span>
+            <span className="flex items-center gap-1.5">
+              <span>Metrics</span>
+              <span className="font-mono text-[8.5px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-current/10 opacity-70">
+                Simulation
+              </span>
+            </span>
             {liveMetricsOpen ? <ChevronUp className="w-4 h-4 opacity-70" /> : <ChevronDown className="w-4 h-4 opacity-70" />}
           </button>
           {liveMetricsOpen && (
@@ -291,8 +302,8 @@ export const ZoneTelemetryPanel: React.FC<{ mobileDrawer?: boolean }> = ({ mobil
                     onClick={clearAccident}
                     className="flex-1 h-9 px-3 rounded-full bg-amber-600 hover:bg-amber-700 text-white flex items-center justify-between text-[11px] font-semibold transition"
                   >
-                    <span>Returning to Hospital</span>
-                    <span className="font-mono text-[8.5px] uppercase">TO ER BAY</span>
+                    <span>Clear Accident</span>
+                    <span className="font-mono text-[8.5px] uppercase">REOPEN LANE</span>
                   </button>
                   <button
                     onClick={clearAccident}

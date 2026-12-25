@@ -20,11 +20,11 @@ const SceneReadySignal: React.FC = () => {
   const { camera } = useThree();
   const resolvedQuality = useEnvironmentStore((s) => s.resolvedQuality);
 
-  // Dynamically tune draw distance per quality tier
+  // Dynamically tune draw distance per quality tier (always > 760m sky dome radius so zero diagonal sky clipping!)
   useEffect(() => {
     const cam = camera as THREE.PerspectiveCamera;
     if (!cam || !('far' in cam)) return;
-    cam.far = resolvedQuality === 'low' ? 480 : resolvedQuality === 'medium' ? 680 : 900;
+    cam.far = resolvedQuality === 'low' ? 920 : resolvedQuality === 'medium' ? 1100 : 1400;
     cam.updateProjectionMatrix();
   }, [camera, resolvedQuality]);
 
@@ -90,7 +90,7 @@ export const CityScene: React.FC = () => {
         frameloop={tabHidden ? 'never' : 'always'}
         shadows={resolvedQuality === 'low' ? false : 'soft'}
         dpr={dpr}
-        camera={{ position: CAMERA_PRESETS[0].position, fov: 44, near: 0.8, far: 680 }}
+        camera={{ position: CAMERA_PRESETS[0].position, fov: 44, near: 0.8, far: 1100 }}
         gl={{
           antialias: resolvedQuality !== 'low',
           powerPreference: 'high-performance',

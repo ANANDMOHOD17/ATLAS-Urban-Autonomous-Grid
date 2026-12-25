@@ -486,8 +486,12 @@ export const TechLogisticsDistrict: React.FC = () => {
           <mesh position={[0, 10.55, 0]} material={shared.steelDark}>
             <cylinderGeometry args={[4.6, 4.6, 0.35, 20]} />
           </mesh>
-          <mesh position={[0, 10.8, 0]} material={shared.amberGlow}>
-            <cylinderGeometry args={[3.9, 3.9, 0.08, 20]} />
+          {/* Matte industrial cap + thin amber safety ring (no giant glowing yellow disc!) */}
+          <mesh position={[0, 10.78, 0]} material={shared.concreteDark}>
+            <cylinderGeometry args={[4.1, 4.1, 0.14, 20]} />
+          </mesh>
+          <mesh position={[0, 10.87, 0]} rotation={[-Math.PI / 2, 0, 0]} material={shared.markingYellow}>
+            <ringGeometry args={[3.85, 4.08, 24]} />
           </mesh>
         </group>
       ))}

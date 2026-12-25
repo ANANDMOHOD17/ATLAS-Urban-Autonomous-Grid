@@ -33,7 +33,7 @@ export const GreenviewDistrict: React.FC = () => {
     }
   });
 
-  // Helper for painted parking bays inside residential blocks
+  // Helper for painted parking bays raised cleanly above the grass slab (y = 0.26 top)
   const ParkingLot: React.FC<{ x: number; z: number; width: number; depth: number; bays: number }> = ({
     x,
     z,
@@ -41,15 +41,15 @@ export const GreenviewDistrict: React.FC = () => {
     depth,
     bays,
   }) => (
-    <group position={[x, ELEV.sidewalk + 0.02, z]}>
+    <group position={[x, ELEV.parkGrass + 0.045, z]}>
       <mesh material={shared.asphaltDark} receiveShadow>
         <boxGeometry args={[width, 0.04, depth]} />
       </mesh>
       {Array.from({ length: bays + 1 }).map((_, i) => {
         const bx = -width / 2 + 0.6 + (i / bays) * (width - 1.2);
         return (
-          <mesh key={i} position={[bx, 0.03, 0]} material={shared.markingWhite}>
-            <boxGeometry args={[0.1, 0.02, depth * 0.72]} />
+          <mesh key={i} position={[bx, 0.028, 0]} material={shared.markingWhite}>
+            <boxGeometry args={[0.1, 0.015, depth * 0.72]} />
           </mesh>
         );
       })}
@@ -164,8 +164,8 @@ export const GreenviewDistrict: React.FC = () => {
       <mesh position={[b01.centerX, ELEV.parkGrass - 0.02, b01.centerZ]} material={shared.grass} receiveShadow>
         <boxGeometry args={[b01.width - 2, 0.06, b01.depth - 2]} />
       </mesh>
-      {/* Internal residential paved access lane */}
-      <mesh position={[b01.centerX, ELEV.sidewalk + 0.02, b01.centerZ]} material={shared.asphaltDark} receiveShadow>
+      {/* Internal residential paved access lane (cleanly above grass top 0.26) */}
+      <mesh position={[b01.centerX, ELEV.parkGrass + 0.03, b01.centerZ]} material={shared.asphaltDark} receiveShadow>
         <boxGeometry args={[b01.width - 2, 0.04, 6]} />
       </mesh>
       <ProceduralBuilding

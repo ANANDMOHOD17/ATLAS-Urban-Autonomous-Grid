@@ -225,13 +225,15 @@ export function computeCrossRouteClearance(
 
     const gap = fwd - longitudinalHalfSum;
 
-    // Crossing-path deadlock breaker: emergency always has priority; otherwise higher-speed / lower-index goes first
-    if (sameDir <= 0.55 && gap < minGap + 6.0) {
-      if (self.isEmergency && !other.isEmergency) continue;
-      const otherIsCloser = Math.hypot(other.x - self.x, other.z - self.z) < 9.5;
-      if (otherIsCloser && (other.isEmergency || other.index < self.index)) {
+    // Crossing-path deadlock breaker: NEVER ghost physically through a solid car!
+    // Emergency vehicles get signal preemption; physically they still yield to an occupied box.
+    if (sameDir <= 0.55 && gap < minGap + 5.5) {
+      const centerDist = Math.hypot(other.x - self.x, other.z - self.z);
+      const physOverlapRisk = centerDist < self.length * 0.65 + other.length * 0.65 + 0.8;
+      const otherHasRightOfWay = other.speed > 0.8 || other.isEmergency || other.index < self.index;
+      if (physOverlapRisk && (otherHasRightOfWay || !self.isEmergency)) {
         if (gap < minGapFound) {
-          minGapFound = gap;
+          minGapFound = Math.max(0, gap);
           leadSpeed = 0;
           mustYield = true;
         }

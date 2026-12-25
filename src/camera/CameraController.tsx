@@ -92,9 +92,11 @@ export const CameraController: React.FC = () => {
   const resetCameraToOverview = useCityStore((s) => s.resetCameraToOverview);
   const followAmbulance = useEventStore((s) => s.ambulance.active && s.ambulance.followCamera);
   const toggleFollowAmbulance = useEventStore((s) => s.toggleFollowAmbulance);
+  const selectedObject = useEventStore((s) => s.selectedObject);
 
   const transitioningRef = useRef(false);
   const initialFramedRef = useRef(false);
+  const lastSelectedIdRef = useRef<string | null>(null);
   const goalPos = useRef(new THREE.Vector3(...CAMERA_PRESETS[0].position));
   const goalTarget = useRef(new THREE.Vector3(...CAMERA_PRESETS[0].target));
   const flyProgressRef = useRef(0);
@@ -162,6 +164,22 @@ export const CameraController: React.FC = () => {
     }
     transitioningRef.current = true;
   }, [activePreset, transitionTrigger, cameraMode, cinematicActive, camera]);
+
+  // Smoothly fly camera to any clicked place (park, hospital, building, junction)
+  useEffect(() => {
+    if (!selectedObject) {
+      lastSelectedIdRef.current = null;
+      return;
+    }
+    if (selectedObject.id === lastSelectedIdRef.current || cinematicActive) return;
+    lastSelectedIdRef.current = selectedObject.id;
+    const [sx, sy, sz] = selectedObject.position;
+    const focusY = Math.max(2.5, (selectedObject.height ?? sy) * 0.45);
+    const dist = Math.max(30, Math.min(58, (selectedObject.height ?? 16) * 1.45 + 20));
+    goalTarget.current.set(sx, focusY, sz);
+    goalPos.current.set(sx - dist * 0.55, focusY + dist * 0.58, sz + dist * 0.78);
+    transitioningRef.current = true;
+  }, [selectedObject, cinematicActive]);
 
   // R shortcut resets camera back to the default City Overview
   useEffect(() => {

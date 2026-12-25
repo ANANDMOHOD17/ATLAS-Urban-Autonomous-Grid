@@ -9,6 +9,7 @@ import * as THREE from 'three';
 export interface TrackedWorldObject {
   id: string;
   label: 'VEH' | 'PED' | 'EMG';
+  category?: string;
   position: THREE.Vector3;
 }
 

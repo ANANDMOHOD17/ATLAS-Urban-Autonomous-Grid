@@ -40,6 +40,7 @@ import { useSecurityStore } from '../../store/securityStore';
 import { useCommandStore } from '../../store/commandStore';
 import { useAnalyticsStore } from '../../store/analyticsStore';
 import { useTwinStore } from '../../store/twinStore';
+import { ManagedModalKey, closeAllPanels } from '../../store/modalManager';
 import { AtlasLogo } from './AtlasLogo';
 import { useEnvironmentStore, DayNightMode, QualityMode } from '../../store/environmentStore';
 import { useEventStore } from '../../store/eventStore';
@@ -163,7 +164,14 @@ export const CommandMenuBar: React.FC = () => {
   };
 
   const openNav = (drawer: DrawerId) => {
-    setActiveDrawer(activeDrawer === drawer ? 'none' : drawer);
+    const next = activeDrawer === drawer ? 'none' : drawer;
+    if (next !== 'none') closeAllPanels('drawer');
+    setActiveDrawer(next);
+  };
+
+  const toggleManaged = (key: ManagedModalKey, currentlyOpen: boolean, setOpen: (v: boolean) => void) => {
+    if (!currentlyOpen) closeAllPanels(key);
+    setOpen(!currentlyOpen);
   };
 
   if (!menuOpen) {
@@ -277,7 +285,7 @@ export const CommandMenuBar: React.FC = () => {
         {/* Primary Navigation Pills */}
         <nav className="flex items-center gap-1 shrink-0">
           <button
-            onClick={() => setCommandOpen(!commandOpen)}
+            onClick={() => toggleManaged('command', commandOpen, setCommandOpen)}
             className={`px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
               commandOpen
                 ? 'bg-[#2563eb] text-white shadow-sm'
@@ -294,7 +302,7 @@ export const CommandMenuBar: React.FC = () => {
           </button>
 
           <button
-            onClick={() => setAnalyticsOpen(!analyticsOpen)}
+            onClick={() => toggleManaged('analytics', analyticsOpen, setAnalyticsOpen)}
             className={`px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
               analyticsOpen
                 ? 'bg-[#2563eb] text-white shadow-sm'
@@ -306,7 +314,7 @@ export const CommandMenuBar: React.FC = () => {
           </button>
 
           <button
-            onClick={() => setTwinOpen(!twinOpen)}
+            onClick={() => toggleManaged('twin', twinOpen, setTwinOpen)}
             className={`px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
               twinOpen
                 ? 'bg-[#2563eb] text-white shadow-sm'
@@ -318,7 +326,7 @@ export const CommandMenuBar: React.FC = () => {
           </button>
 
           <button
-            onClick={() => setActiveDrawer('none')}
+            onClick={() => closeAllPanels()}
             className={`px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
               activeDrawer === 'none'
                 ? 'bg-[#2563eb] text-white shadow-sm'
@@ -369,7 +377,11 @@ export const CommandMenuBar: React.FC = () => {
           </button>
 
           <button
-            onClick={() => setCameraView(cameraView === 'manage' ? 'none' : 'manage')}
+            onClick={() => {
+              const next = cameraView === 'manage' ? 'none' : 'manage';
+              if (next !== 'none') closeAllPanels('cameras');
+              setCameraView(next);
+            }}
             className={`px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
               cameraView === 'manage'
                 ? 'bg-[#2563eb] text-white shadow-sm'
@@ -381,7 +393,11 @@ export const CommandMenuBar: React.FC = () => {
           </button>
 
           <button
-            onClick={() => setCameraView(cameraView === 'monitor' ? 'none' : 'monitor')}
+            onClick={() => {
+              const next = cameraView === 'monitor' ? 'none' : 'monitor';
+              if (next !== 'none') closeAllPanels('cameras');
+              setCameraView(next);
+            }}
             className={`px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
               cameraView === 'monitor'
                 ? 'bg-emerald-600 text-white shadow-sm'
@@ -393,7 +409,7 @@ export const CommandMenuBar: React.FC = () => {
           </button>
 
           <button
-            onClick={() => setEdgeAiOpen(!edgeAiOpen)}
+            onClick={() => toggleManaged('edgeAi', edgeAiOpen, setEdgeAiOpen)}
             className={`px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
               edgeAiOpen
                 ? 'bg-emerald-600 text-white shadow-sm'
@@ -405,7 +421,7 @@ export const CommandMenuBar: React.FC = () => {
           </button>
 
           <button
-            onClick={() => setPrivacyOpen(!privacyOpen)}
+            onClick={() => toggleManaged('privacy', privacyOpen, setPrivacyOpen)}
             className={`px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
               privacyOpen
                 ? 'bg-emerald-600 text-white shadow-sm'
@@ -417,7 +433,7 @@ export const CommandMenuBar: React.FC = () => {
           </button>
 
           <button
-            onClick={() => setTrafficMgmtOpen(!trafficMgmtOpen)}
+            onClick={() => toggleManaged('trafficMgmt', trafficMgmtOpen, setTrafficMgmtOpen)}
             className={`px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
               trafficMgmtOpen
                 ? 'bg-[#2563eb] text-white shadow-sm'
@@ -429,7 +445,7 @@ export const CommandMenuBar: React.FC = () => {
           </button>
 
           <button
-            onClick={() => setEmergencyOpen(!emergencyOpen)}
+            onClick={() => toggleManaged('emergency', emergencyOpen, setEmergencyOpen)}
             className={`px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
               emergencyOpen
                 ? 'bg-red-600 text-white shadow-sm'
@@ -441,7 +457,7 @@ export const CommandMenuBar: React.FC = () => {
           </button>
 
           <button
-            onClick={() => setAnomalyOpen(!anomalyOpen)}
+            onClick={() => toggleManaged('anomaly', anomalyOpen, setAnomalyOpen)}
             className={`px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
               anomalyOpen
                 ? 'bg-amber-600 text-white shadow-sm'
@@ -453,7 +469,7 @@ export const CommandMenuBar: React.FC = () => {
           </button>
 
           <button
-            onClick={() => setFlOpen(!flOpen)}
+            onClick={() => toggleManaged('fl', flOpen, setFlOpen)}
             className={`px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
               flOpen
                 ? 'bg-[#2563eb] text-white shadow-sm'
@@ -465,7 +481,7 @@ export const CommandMenuBar: React.FC = () => {
           </button>
 
           <button
-            onClick={() => setHealthOpen(!healthOpen)}
+            onClick={() => toggleManaged('health', healthOpen, setHealthOpen)}
             className={`px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
               healthOpen
                 ? 'bg-emerald-600 text-white shadow-sm'
@@ -477,7 +493,7 @@ export const CommandMenuBar: React.FC = () => {
           </button>
 
           <button
-            onClick={() => setSecurityOpen(!securityOpen)}
+            onClick={() => toggleManaged('security', securityOpen, setSecurityOpen)}
             className={`px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
               securityOpen
                 ? 'bg-[#2563eb] text-white shadow-sm'

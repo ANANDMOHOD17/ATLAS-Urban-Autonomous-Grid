@@ -63,14 +63,15 @@ export const EndlessOutskirts: React.FC = () => {
     const parkTrees: { x: number; z: number; scale: number; rotY: number }[] = [];
     const hills: { x: number; z: number; r: number; h: number }[] = [];
 
-    const daySwatches = ['#dce4ee', '#d2dde8', '#e2e7ed', '#c6d4e3', '#cfdbe6', '#e6ebf0'];
+    // Balanced architectural multiplier swatches (multiplies with slate residential-cool texture -> mid-slate/stone, NOT dark/black or glared white!)
+    const daySwatches = ['#c6d0db', '#b8c4d0', '#d4cdc2', '#b0bfd0', '#c0c8d2', '#cdd3da', '#bfb7ac'];
 
-    // Structured suburban grid surrounding the core city footprint
-    const step = 28;
+    // Structured, spacious suburban grid surrounding the core city footprint
+    const step = 38;
     for (let gx = -420; gx <= 420; gx += step) {
       for (let gz = -420; gz <= 420; gz += step) {
-        // Keep core city + railway station apron clear
-        if (Math.abs(gx) < 150 && gz > -148 && gz < 205) continue;
+        // Keep core city + railway station apron clear (allow outskirts cleanly behind south tracks!)
+        if (Math.abs(gx) < 150 && gz > -148 && gz < 190) continue;
         // Keep south railway-side AND north outer curved flyover ramp corridors clear
         if (Math.abs(gz) > 120 && Math.abs(gz) < 158 && Math.abs(gx) < 242) continue;
         // Keep east-west railway track corridor clear
@@ -86,7 +87,7 @@ export const EndlessOutskirts: React.FC = () => {
         const dist = Math.hypot(gx, gz);
         if (dist > 440) continue;
 
-        if (rng() < 0.2) {
+        if (rng() < 0.32) {
           const px = gx + (rng() - 0.5) * 4;
           const pz = gz + (rng() - 0.5) * 4;
           const sx = 16 + rng() * 10;
@@ -205,9 +206,9 @@ export const EndlessOutskirts: React.FC = () => {
       dn.isDay ? 0.0 : 0.72,
       delta * 3
     );
-    roofMat.color.lerp(dn.isDay ? new THREE.Color('#95a6bd') : new THREE.Color('#1d2b40'), delta * 3);
-    parkMat.color.lerp(dn.isDay ? new THREE.Color('#4f7e70') : new THREE.Color('#0c1e1d'), delta * 3);
-    hillMat.color.lerp(dn.isDay ? new THREE.Color('#7fa0b5') : new THREE.Color('#0c1829'), delta * 3);
+    roofMat.color.lerp(dn.isDay ? new THREE.Color('#445366') : new THREE.Color('#172130'), delta * 3);
+    parkMat.color.lerp(dn.isDay ? new THREE.Color('#3f6e59') : new THREE.Color('#0c1e1d'), delta * 3);
+    hillMat.color.lerp(dn.isDay ? new THREE.Color('#5a7587') : new THREE.Color('#0a1524'), delta * 3);
   });
 
   return (

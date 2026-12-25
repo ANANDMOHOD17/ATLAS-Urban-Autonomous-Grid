@@ -137,8 +137,8 @@ export const ProceduralBuilding: React.FC<ProceduralTowerProps> = ({
   // Smoothly adapt window illumination, lobby glow, facade tone & accents across day/night!
   const baseEmissive = style === 'hospital-clinical' ? 1.15 : 1.38;
   const isGlassStyle = style.startsWith('glass-') || style === 'tech-ribbon';
-  const dayTint = useMemo(() => new THREE.Color('#ffffff'), []);
-  const nightTint = useMemo(() => new THREE.Color('#b8c4d6'), []);
+  const dayTint = useMemo(() => new THREE.Color('#c6d1de'), []);
+  const nightTint = useMemo(() => new THREE.Color('#a4b2c4'), []);
   const dayAccentCol = useMemo(() => new THREE.Color('#a4b0be'), []);
   const nightAccentCol = useMemo(() => new THREE.Color(accentColor), [accentColor]);
   const dayLobbyCol = useMemo(() => new THREE.Color('#6f98bc'), []);
@@ -157,9 +157,9 @@ export const ProceduralBuilding: React.FC<ProceduralTowerProps> = ({
     accentMat.color.lerp(dn.isDay ? dayAccentCol : nightAccentCol, 0.14);
     accentMat.emissiveIntensity = isSelected ? 2.2 : dn.isDay ? 0.0 : 1.35;
 
-    // Lobby curtain wall: sky-reflecting glass by day, warm welcoming light at night
+    // Lobby curtain wall: sky-reflecting glass by day, restrained warm light at night
     lobbyMat.color.lerp(dn.isDay ? dayLobbyCol : nightLobbyCol, 0.14);
-    lobbyMat.emissiveIntensity = dn.isDay ? 0.0 : archetype === 'residential' ? 0.6 : 0.8;
+    lobbyMat.emissiveIntensity = dn.isDay ? 0.0 : archetype === 'residential' ? 0.36 : 0.46;
 
     if (beaconRef.current) {
       beaconRef.current.visible = !dn.isDay || weatherMode !== 'clear';

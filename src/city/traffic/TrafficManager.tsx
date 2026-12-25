@@ -11,6 +11,7 @@ import {
   VehicleCategory,
 } from '../../sim/traffic/TrafficTypes';
 import { useTrafficStore } from '../../store/trafficStore';
+import { useAtlasStore } from '../../store/atlasStore';
 import { useEnvironmentStore } from '../../store/environmentStore';
 import { computeDayNightState } from '../../environment/dayNight/dayNightCycle';
 import { ProceduralVehicleModel, VehicleLightRefs } from './VehicleModels';
@@ -107,7 +108,7 @@ export const TrafficManager: React.FC = () => {
       waitTimeSec: 0,
       isBraking: false,
       isTurning: false,
-      isEmergencyActive: true,
+      isEmergencyActive: false,
     });
     list.push({
       id: 'em-pol-1',
@@ -120,7 +121,7 @@ export const TrafficManager: React.FC = () => {
       waitTimeSec: 0,
       isBraking: false,
       isTurning: false,
-      isEmergencyActive: true,
+      isEmergencyActive: false,
     });
     list.push({
       id: 'em-fire-1',
@@ -184,6 +185,8 @@ export const TrafficManager: React.FC = () => {
   const tmpQuat = useMemo(() => new THREE.Quaternion(), []);
   const tmpUp = useMemo(() => new THREE.Vector3(0, 1, 0), []);
   const snapshotsRef = useRef<VehiclePoseSnapshot[]>([]);
+  const routeMapRef = useRef<Map<string, VehicleAgent[]>>(new Map());
+  const trackedPoolRef = useRef<{ id: string; label: 'VEH' | 'EMG'; category: VehicleCategory; position: THREE.Vector3 }[]>([]);
   const accumulatorRef = useRef(0);
   const mergeLockIdRef = useRef<string | null>(null);
   const mergeTurnParityRef = useRef(0);
@@ -232,30 +235,53 @@ export const TrafficManager: React.FC = () => {
       J4: true,
     };
 
-    const routeMap = new Map<string, VehicleAgent[]>();
+    const routeMap = routeMapRef.current;
+    routeMap.forEach((arr) => {
+      arr.length = 0;
+    });
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i];
       const spec = VEHICLE_SPECS[a.category];
-      if (!routeMap.has(a.route.id)) routeMap.set(a.route.id, []);
-      routeMap.get(a.route.id)!.push(a);
+      let bucket = routeMap.get(a.route.id);
+      if (!bucket) {
+        bucket = [];
+        routeMap.set(a.route.id, bucket);
+      }
+      bucket.push(a);
 
       a.route.curve.getPointAt(THREE.MathUtils.clamp(a.t, 0, 1), tmpPos);
       a.route.curve.getTangentAt(THREE.MathUtils.clamp(a.t, 0, 1), tmpTan);
       const horizLen = Math.hypot(tmpTan.x, tmpTan.z) || 1;
-      snapshots[i] = {
-        index: i,
-        id: a.id,
-        x: tmpPos.x,
-        y: tmpPos.y,
-        z: tmpPos.z,
-        fx: tmpTan.x / horizLen,
-        fz: tmpTan.z / horizLen,
-        length: spec.length,
-        width: spec.width,
-        speed: a.speed,
-        routeId: a.route.id,
-        isEmergency: a.isEmergencyActive || a.category === 'ambulance' || a.category === 'police' || a.category === 'fire',
-      };
+      const existingSnap = snapshots[i];
+      if (existingSnap) {
+        existingSnap.index = i;
+        existingSnap.id = a.id;
+        existingSnap.x = tmpPos.x;
+        existingSnap.y = tmpPos.y;
+        existingSnap.z = tmpPos.z;
+        existingSnap.fx = tmpTan.x / horizLen;
+        existingSnap.fz = tmpTan.z / horizLen;
+        existingSnap.length = spec.length;
+        existingSnap.width = spec.width;
+        existingSnap.speed = a.speed;
+        existingSnap.routeId = a.route.id;
+        existingSnap.isEmergency = a.isEmergencyActive;
+      } else {
+        snapshots[i] = {
+          index: i,
+          id: a.id,
+          x: tmpPos.x,
+          y: tmpPos.y,
+          z: tmpPos.z,
+          fx: tmpTan.x / horizLen,
+          fz: tmpTan.z / horizLen,
+          length: spec.length,
+          width: spec.width,
+          speed: a.speed,
+          routeId: a.route.id,
+          isEmergency: a.isEmergencyActive,
+        };
+      }
 
       // Check approaching junctions for queue counting & safe emergency priority
       for (const stop of a.route.stops) {
@@ -272,15 +298,17 @@ export const TrafficManager: React.FC = () => {
       }
     }
 
-    // 2. Step Adaptive/Fixed signal controller strictly respecting simulation play/pause & speed
+    // 2. Step Adaptive/Fixed signal controller strictly respecting simulation play/pause, speed & per-junction sliders
     if (delta > 0) {
-      controller.tick(delta, tStore.signalMode, tStore.fixedGreenDuration, queues, priorityClear);
+      const perJunction = useAtlasStore.getState().junctionDurations;
+      controller.tick(delta, tStore.signalMode, tStore.fixedGreenDuration, queues, priorityClear, perJunction);
     }
 
     // 3. Update every vehicle with cross-route collision avoidance, pedestrian yield & static-obstacle guard
     let speedSum = 0;
     let totalQueued = 0;
-    const trackedVehicles = [];
+    const trackedVehicles = trackedPoolRef.current;
+    trackedVehicles.length = agents.length;
     const skywayEB = routes.find((r) => r.id === 'skyway-eb');
     const skywayWB = routes.find((r) => r.id === 'skyway-wb');
     const skywayWtoS = routes.find((r) => r.id === 'skyway-w-to-s');
@@ -400,6 +428,19 @@ export const TrafficManager: React.FC = () => {
         }
       }
 
+      // Anti-deadlock release: if a ground vehicle sits yielded inside the middle of a junction box > 6.5s, allow cautious creep exit
+      if (a.waitTimeSec > 6.5 && !a.route.isElevated) {
+        const inJunctionBox =
+          (Math.abs(snap.x - 64) < 8 && Math.abs(snap.z + 64) < 8) ||
+          (Math.abs(snap.x + 64) < 8 && Math.abs(snap.z + 64) < 8) ||
+          (Math.abs(snap.x - 64) < 8 && Math.abs(snap.z - 64) < 8) ||
+          (Math.abs(snap.x + 64) < 8 && Math.abs(snap.z - 64) < 8);
+        if (inJunctionBox && desiredMax === 0) {
+          desiredMax = 3.2;
+          a.isBraking = false;
+        }
+      }
+
       // Integrate velocity & position smoothly across substeps with static-obstacle guard
       if (delta > 0) {
         for (let st = 0; st < steps.length; st++) {
@@ -505,13 +546,25 @@ export const TrafficManager: React.FC = () => {
       } else {
         grp.quaternion.copy(tmpQuat);
       }
-      trackedVehicles.push({
-        id: a.id,
-        label: (a.isEmergencyActive || a.category === 'ambulance' || a.category === 'police' || a.category === 'fire'
+      const tvLabel = (
+        a.isEmergencyActive || a.category === 'ambulance' || a.category === 'police' || a.category === 'fire'
           ? 'EMG'
-          : 'VEH') as 'VEH' | 'EMG',
-        position: tmpPos.clone(),
-      });
+          : 'VEH'
+      ) as 'VEH' | 'EMG';
+      const existingTv = trackedVehicles[i];
+      if (existingTv) {
+        existingTv.id = a.id;
+        existingTv.label = tvLabel;
+        existingTv.category = a.category;
+        existingTv.position.copy(tmpPos);
+      } else {
+        trackedVehicles[i] = {
+          id: a.id,
+          label: tvLabel,
+          category: a.category,
+          position: tmpPos.clone(),
+        };
+      }
 
       // Detect upcoming corner turn for blinking turn indicators (clamped on open flyover routes!)
       const lookT = a.route.closed
@@ -579,9 +632,17 @@ export const TrafficManager: React.FC = () => {
         fire: 0,
       };
       let emergencyActiveCount = 0;
-      for (const a of agents) {
+      const zoneCounts = { J1: 0, J2: 0, J3: 0, J4: 0 };
+      const zoneSpeedSums = { J1: 0, J2: 0, J3: 0, J4: 0 };
+      for (let i = 0; i < agents.length; i++) {
+        const a = agents[i];
+        const snap = snapshots[i];
         countsByCategory[a.category] += 1;
         if (a.isEmergencyActive) emergencyActiveCount += 1;
+        const zId: JunctionId =
+          snap.x >= 0 ? (snap.z < 0 ? 'J1' : 'J3') : snap.z < 0 ? 'J2' : 'J4';
+        zoneCounts[zId] += 1;
+        zoneSpeedSums[zId] += a.speed;
       }
 
       const jTel = controller.getTelemetry(queues);
@@ -599,10 +660,38 @@ export const TrafficManager: React.FC = () => {
         countsByCategory,
         junctions: jTel,
         zones: [
-          { zoneId: 'J1', label: 'Zone A · Downtown', activeCount: jTel.J1.queueNS + jTel.J1.queueEW + 6, avgWaitSec: Math.round(jTel.J1.queueNS * 2.1 + 4), congestion: jTel.J1.congestion },
-          { zoneId: 'J2', label: 'Zone B · Greenview', activeCount: jTel.J2.queueNS + jTel.J2.queueEW + 4, avgWaitSec: Math.round(jTel.J2.queueNS * 1.8 + 3), congestion: jTel.J2.congestion },
-          { zoneId: 'J3', label: 'Zone C · Tech/Log', activeCount: jTel.J3.queueNS + jTel.J3.queueEW + 5, avgWaitSec: Math.round(jTel.J3.queueEW * 2.4 + 5), congestion: jTel.J3.congestion },
-          { zoneId: 'J4', label: 'Zone D · Medical', activeCount: jTel.J4.queueNS + jTel.J4.queueEW + 4, avgWaitSec: Math.round(jTel.J4.queueEW * 1.9 + 3), congestion: jTel.J4.congestion },
+          {
+            zoneId: 'J1',
+            label: 'Zone A · Downtown',
+            activeCount: zoneCounts.J1,
+            avgSpeedKmh: zoneCounts.J1 > 0 ? Math.round((zoneSpeedSums.J1 / zoneCounts.J1) * 3.6) : 0,
+            avgWaitSec: Math.round(jTel.J1.queueNS * 2.1 + 4),
+            congestion: jTel.J1.congestion,
+          },
+          {
+            zoneId: 'J2',
+            label: 'Zone B · Greenview',
+            activeCount: zoneCounts.J2,
+            avgSpeedKmh: zoneCounts.J2 > 0 ? Math.round((zoneSpeedSums.J2 / zoneCounts.J2) * 3.6) : 0,
+            avgWaitSec: Math.round(jTel.J2.queueNS * 1.8 + 3),
+            congestion: jTel.J2.congestion,
+          },
+          {
+            zoneId: 'J3',
+            label: 'Zone C · Tech/Log',
+            activeCount: zoneCounts.J3,
+            avgSpeedKmh: zoneCounts.J3 > 0 ? Math.round((zoneSpeedSums.J3 / zoneCounts.J3) * 3.6) : 0,
+            avgWaitSec: Math.round(jTel.J3.queueEW * 2.4 + 5),
+            congestion: jTel.J3.congestion,
+          },
+          {
+            zoneId: 'J4',
+            label: 'Zone D · Medical',
+            activeCount: zoneCounts.J4,
+            avgSpeedKmh: zoneCounts.J4 > 0 ? Math.round((zoneSpeedSums.J4 / zoneCounts.J4) * 3.6) : 0,
+            avgWaitSec: Math.round(jTel.J4.queueEW * 1.9 + 3),
+            congestion: jTel.J4.congestion,
+          },
         ],
         emergencyActiveCount,
       });

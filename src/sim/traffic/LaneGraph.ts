@@ -97,9 +97,10 @@ function buildRoute(
   rawPts: [number, number, number][],
   closed: boolean,
   isElevated: boolean,
-  tension = 0.28
+  tension = 0.28,
+  cornerRadius = 4.4
 ): LaneRoute {
-  const finalPts = closed && !isElevated ? filletClosedPolyline(rawPts, 4.4, 4) : rawPts;
+  const finalPts = closed && !isElevated ? filletClosedPolyline(rawPts, cornerRadius, 4) : rawPts;
   const curve = new THREE.CatmullRomCurve3(
     finalPts.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
     closed,
@@ -120,8 +121,9 @@ function buildRoute(
       for (let i = 0; i < samples; i++) {
         const t = i / samples;
         curve.getPointAt(t, tmpP);
-        const d = Math.hypot(tmpP.x - jc.x, tmpP.z - jc.z);
-        // Detect crossing the approach stop line ring coming TOWARD junction center
+        // Box metric (Chebyshev) ensures inner (1.9m) and outer (5.1m) lanes stop side-by-side at the same stop bar
+        const d = Math.max(Math.abs(tmpP.x - jc.x), Math.abs(tmpP.z - jc.z));
+        // Detect crossing the approach stop line box coming TOWARD junction center
         if (prevDist > STOP_DIST_FROM_CENTER && d <= STOP_DIST_FROM_CENTER && d > 5.0) {
           curve.getTangentAt(t, tmpT);
           const axis: SignalAxis = Math.abs(tmpT.z) >= Math.abs(tmpT.x) ? 'ns' : 'ew';
@@ -211,27 +213,26 @@ export function getCityLaneRoutes(): LaneRoute[] {
   const Li = LANE_OFFSET; // 1.9m (inner lane on 4-lane 14m corridors)
   const Lo = OUTER_LANE_OFFSET; // 5.1m (outer lane on 4-lane 14m corridors)
 
-  // Helper to build a grand inner ring (CW or CCW) at specified lane offset (inner or outer of 4-lane road)
+  // Helper to build a grand inner ring (CW or CCW) with concentric right-angle corner fillets
+  // so inner (1.9m) and outer (5.1m) lanes stay strictly parallel through every intersection turn.
   const buildGrandCW = (id: string, label: string, L: number) =>
     buildRoute(
       id,
       label,
       [
-        [-64, y, -64 - L],
+        [-64 - L, y, -64 - L],
         [0, y, -64 - L],
-        [64, y, -64 - L],
-        [64 + L, y, -64],
+        [64 + L, y, -64 - L],
         [64 + L, y, 0],
-        [64 + L, y, 64],
-        [64, y, 64 + L],
+        [64 + L, y, 64 + L],
         [0, y, 64 + L],
-        [-64, y, 64 + L],
-        [-64 - L, y, 64],
+        [-64 - L, y, 64 + L],
         [-64 - L, y, 0],
-        [-64 - L, y, -64],
       ],
       true,
-      false
+      false,
+      0.16,
+      3.3 + L // inner 5.2m, outer 8.4m -> concentric arcs starting side-by-side at ±60.7m
     );
 
   const buildGrandCCW = (id: string, label: string, L: number) =>
@@ -239,21 +240,19 @@ export function getCityLaneRoutes(): LaneRoute[] {
       id,
       label,
       [
-        [-64, y, -64 + L],
-        [-64 + L, y, -64],
+        [-64 + L, y, -64 + L],
         [-64 + L, y, 0],
-        [-64 + L, y, 64],
-        [-64, y, 64 - L],
+        [-64 + L, y, 64 - L],
         [0, y, 64 - L],
-        [64, y, 64 - L],
-        [64 - L, y, 64],
+        [64 - L, y, 64 - L],
         [64 - L, y, 0],
-        [64 - L, y, -64],
-        [64, y, -64 + L],
+        [64 - L, y, -64 + L],
         [0, y, -64 + L],
       ],
       true,
-      false
+      false,
+      0.16,
+      Math.max(2.4, 8.3 - L) // inner 6.4m, outer 3.2m -> concentric arcs starting side-by-side at ±55.7m
     );
 
   const buildOuterCW = (id: string, label: string, L: number) =>
@@ -261,19 +260,21 @@ export function getCityLaneRoutes(): LaneRoute[] {
       id,
       label,
       [
-        [-128, y, -128 - L],
+        [-128 - L, y, -128 - L],
         [0, y, -128 - L],
-        [128, y, -128 - L],
+        [128 + L, y, -128 - L],
         [128 + L, y, -64],
         [128 + L, y, 64],
-        [128, y, 128 + L],
+        [128 + L, y, 128 + L],
         [0, y, 128 + L],
-        [-128, y, 128 + L],
+        [-128 - L, y, 128 + L],
         [-128 - L, y, 64],
         [-128 - L, y, -64],
       ],
       true,
-      false
+      false,
+      0.16,
+      3.3 + L
     );
 
   const buildOuterCCW = (id: string, label: string, L: number) =>
@@ -281,19 +282,21 @@ export function getCityLaneRoutes(): LaneRoute[] {
       id,
       label,
       [
-        [128, y, -128 + L],
+        [128 - L, y, -128 + L],
         [0, y, -128 + L],
-        [-128, y, -128 + L],
+        [-128 + L, y, -128 + L],
         [-128 + L, y, -64],
         [-128 + L, y, 64],
-        [-128, y, 128 - L],
+        [-128 + L, y, 128 - L],
         [0, y, 128 - L],
-        [128, y, 128 - L],
+        [128 - L, y, 128 - L],
         [128 - L, y, 64],
         [128 - L, y, -64],
       ],
       true,
-      false
+      false,
+      0.16,
+      Math.max(2.4, 8.3 - L)
     );
 
   // Inner Grand Arterial Ring — 4-LANE BIDIRECTIONAL (2 CW lanes + 2 CCW lanes)

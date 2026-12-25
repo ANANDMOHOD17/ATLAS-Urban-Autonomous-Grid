@@ -20,22 +20,22 @@ function smoothstep(e0: number, e1: number, x: number): number {
  * 4. Measure REAL FPS & manage AUTO adaptive quality tier!
  */
 // Pre-allocated color constants — ZERO per-frame heap allocations inside useFrame!
-const C_ASPHALT_DAY = new THREE.Color('#2F3B4C');
-const C_ASPHALT_NIGHT = new THREE.Color('#1f2836');
-const C_SIDEWALK_DAY = new THREE.Color('#e3e8ee');
-const C_SIDEWALK_NIGHT = new THREE.Color('#4a5568');
-const C_GRASS_DAY = new THREE.Color('#d7ecd4');
-const C_GRASS_NIGHT = new THREE.Color('#2a4536');
-const C_CONC_DAY = new THREE.Color('#c8cdd3');
-const C_CONC_NIGHT = new THREE.Color('#3b4658');
-const C_CONC_D_DAY = new THREE.Color('#a4aeb8');
-const C_CONC_D_NIGHT = new THREE.Color('#263142');
-const C_CONC_L_DAY = new THREE.Color('#dce1e7');
-const C_CONC_L_NIGHT = new THREE.Color('#6a788b');
-const C_STEEL_D_DAY = new THREE.Color('#616d7c');
-const C_STEEL_D_NIGHT = new THREE.Color('#253142');
-const C_STEEL_L_DAY = new THREE.Color('#b8c2cd');
-const C_STEEL_L_NIGHT = new THREE.Color('#788799');
+const C_ASPHALT_DAY = new THREE.Color('#273242');
+const C_ASPHALT_NIGHT = new THREE.Color('#161f2d');
+const C_SIDEWALK_DAY = new THREE.Color('#94a3b8');
+const C_SIDEWALK_NIGHT = new THREE.Color('#364152');
+const C_GRASS_DAY = new THREE.Color('#4d8a5e');
+const C_GRASS_NIGHT = new THREE.Color('#1e3628');
+const C_CONC_DAY = new THREE.Color('#768599');
+const C_CONC_NIGHT = new THREE.Color('#2d3848');
+const C_CONC_D_DAY = new THREE.Color('#4f5e73');
+const C_CONC_D_NIGHT = new THREE.Color('#1e2736');
+const C_CONC_L_DAY = new THREE.Color('#9aa8b8');
+const C_CONC_L_NIGHT = new THREE.Color('#4d5b6e');
+const C_STEEL_D_DAY = new THREE.Color('#4a5564');
+const C_STEEL_D_NIGHT = new THREE.Color('#1e2938');
+const C_STEEL_L_DAY = new THREE.Color('#6c7c90');
+const C_STEEL_L_NIGHT = new THREE.Color('#536275');
 const C_LAMP_W_DAY = new THREE.Color('#cfd6de');
 const C_LAMP_W_NIGHT = new THREE.Color('#ffe5ad');
 const C_LAMP_C_NIGHT = new THREE.Color('#e0f4ff');
@@ -104,9 +104,9 @@ export const EnvironmentController: React.FC = () => {
     const smoothNight = smoothstep(0.14, 0.72, Math.max(dn.nightFactor, weatherLightNeed));
     const lampScale = smoothNight * adaptiveLightingBridge.trafficBoost;
     shared.lampWarm.color.lerp(smoothNight < 0.05 ? C_LAMP_W_DAY : C_LAMP_W_NIGHT, k);
-    shared.lampWarm.emissiveIntensity = THREE.MathUtils.lerp(shared.lampWarm.emissiveIntensity, 2.35 * lampScale, k);
+    shared.lampWarm.emissiveIntensity = THREE.MathUtils.lerp(shared.lampWarm.emissiveIntensity, 2.95 * lampScale, k);
     shared.lampCool.color.lerp(smoothNight < 0.05 ? C_LAMP_W_DAY : C_LAMP_C_NIGHT, k);
-    shared.lampCool.emissiveIntensity = THREE.MathUtils.lerp(shared.lampCool.emissiveIntensity, 2.15 * lampScale, k);
+    shared.lampCool.emissiveIntensity = THREE.MathUtils.lerp(shared.lampCool.emissiveIntensity, 2.75 * lampScale, k);
 
     shared.cyanGlow.color.lerp(smoothNight < 0.05 ? C_CYAN_DAY : C_CYAN_NIGHT, k);
     shared.cyanGlow.emissiveIntensity = THREE.MathUtils.lerp(shared.cyanGlow.emissiveIntensity, 1.45 * smoothNight, k);

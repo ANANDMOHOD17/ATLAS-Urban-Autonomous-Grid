@@ -86,20 +86,23 @@ export const RoadNetwork: React.FC = () => {
 
     // North-South roads markings & streetlights
     NS_ROADS.forEach((r) => {
-      // Continuous double yellow centerline + solid white outer edge lines (broken cleanly at intersections)
+      // Continuous double yellow centerline + solid white outer edge lines (strictly clear of stop bars & zebra crosswalks!)
       for (let z = roadMinZ; z < roadMaxZ; z += 4) {
         const zMid = z + 2.0;
-        const inIntersection = EW_ROADS.some((ew) => Math.abs(zMid - ew.coord) < ew.width / 2 + 2.5);
-        if (inIntersection) continue;
-        yellowMarks.push({ x: r.coord - 0.22, z: zMid, sx: 0.16, sz: 4.08 });
-        yellowMarks.push({ x: r.coord + 0.22, z: zMid, sx: 0.16, sz: 4.08 });
-        // Solid white outer curb edge lines (reference-matched!)
-        whiteMarks.push({ x: r.coord - r.width / 2 + 0.35, z: zMid, sx: 0.15, sz: 4.08 });
-        whiteMarks.push({ x: r.coord + r.width / 2 - 0.35, z: zMid, sx: 0.15, sz: 4.08 });
-        // Outer dashed white lane dividers on wider avenues
-        if (r.width >= 14 && Math.floor(z / 4) % 2 === 0) {
-          whiteMarks.push({ x: r.coord - 3.5, z: zMid, sx: 0.15, sz: 2.3 });
-          whiteMarks.push({ x: r.coord + 3.5, z: zMid, sx: 0.15, sz: 2.3 });
+        const inIntersection = EW_ROADS.some((ew) => Math.abs(zMid - ew.coord) < ew.width / 2 + 5.8);
+        const inEdgeBreak = EW_ROADS.some((ew) => Math.abs(zMid - ew.coord) < ew.width / 2 + 3.8);
+        if (!inIntersection) {
+          yellowMarks.push({ x: r.coord - 0.22, z: zMid, sx: 0.16, sz: 4.0 });
+          yellowMarks.push({ x: r.coord + 0.22, z: zMid, sx: 0.16, sz: 4.0 });
+          if (r.width >= 14 && Math.floor(z / 4) % 2 === 0) {
+            whiteMarks.push({ x: r.coord - 3.5, z: zMid, sx: 0.15, sz: 2.3 });
+            whiteMarks.push({ x: r.coord + 3.5, z: zMid, sx: 0.15, sz: 2.3 });
+          }
+        }
+        // Solid white outer curb edge lines
+        if (!inEdgeBreak) {
+          whiteMarks.push({ x: r.coord - r.width / 2 + 0.35, z: zMid, sx: 0.15, sz: 4.0 });
+          whiteMarks.push({ x: r.coord + r.width / 2 - 0.35, z: zMid, sx: 0.15, sz: 4.0 });
         }
       }
 
@@ -117,21 +120,23 @@ export const RoadNetwork: React.FC = () => {
     EW_ROADS.forEach((r) => {
       for (let x = roadMinX; x < roadMaxX; x += 4) {
         const xMid = x + 2.0;
-        const inIntersection = NS_ROADS.some((ns) => Math.abs(xMid - ns.coord) < ns.width / 2 + 2.5);
-        if (inIntersection) continue;
+        const inIntersection = NS_ROADS.some((ns) => Math.abs(xMid - ns.coord) < ns.width / 2 + 5.8);
+        const inEdgeBreak = NS_ROADS.some((ns) => Math.abs(xMid - ns.coord) < ns.width / 2 + 3.8);
         // Suppress ground double-yellow line inside Flyover Skyway & ALL 4 loop ramp touchdown zones!
         const inFlyoverTouchdown = r.coord === 0 && Math.abs(xMid) > 154 && Math.abs(xMid) < 204;
         const inLoopRampTouchdown = Math.abs(r.coord) === 128 && Math.abs(xMid) > 204 && Math.abs(xMid) < 229;
-        if (!inFlyoverTouchdown && !inLoopRampTouchdown) {
-          yellowMarks.push({ x: xMid, z: r.coord - 0.22, sx: 4.08, sz: 0.16 });
-          yellowMarks.push({ x: xMid, z: r.coord + 0.22, sx: 4.08, sz: 0.16 });
+        if (!inIntersection && !inFlyoverTouchdown && !inLoopRampTouchdown) {
+          yellowMarks.push({ x: xMid, z: r.coord - 0.22, sx: 4.0, sz: 0.16 });
+          yellowMarks.push({ x: xMid, z: r.coord + 0.22, sx: 4.0, sz: 0.16 });
+          if (r.width >= 14 && Math.floor(x / 4) % 2 === 0) {
+            whiteMarks.push({ x: xMid, z: r.coord - 3.5, sx: 2.3, sz: 0.15 });
+            whiteMarks.push({ x: xMid, z: r.coord + 3.5, sx: 2.3, sz: 0.15 });
+          }
         }
-        // Solid white outer curb edge lines (reference-matched!)
-        whiteMarks.push({ x: xMid, z: r.coord - r.width / 2 + 0.35, sx: 4.08, sz: 0.15 });
-        whiteMarks.push({ x: xMid, z: r.coord + r.width / 2 - 0.35, sx: 4.08, sz: 0.15 });
-        if (r.width >= 14 && Math.floor(x / 4) % 2 === 0 && !inFlyoverTouchdown && !inLoopRampTouchdown) {
-          whiteMarks.push({ x: xMid, z: r.coord - 3.5, sx: 2.3, sz: 0.15 });
-          whiteMarks.push({ x: xMid, z: r.coord + 3.5, sx: 2.3, sz: 0.15 });
+        // Solid white outer curb edge lines
+        if (!inEdgeBreak) {
+          whiteMarks.push({ x: xMid, z: r.coord - r.width / 2 + 0.35, sx: 4.0, sz: 0.15 });
+          whiteMarks.push({ x: xMid, z: r.coord + r.width / 2 - 0.35, sx: 4.0, sz: 0.15 });
         }
       }
 
@@ -192,7 +197,7 @@ export const RoadNetwork: React.FC = () => {
     const wm = whiteMarksRef.current;
     if (wm) {
       instances.whiteMarks.forEach((m, i) => {
-        tempObj.position.set(m.x, ELEV.roadMarking, m.z);
+        tempObj.position.set(m.x, ELEV.roadMarking + 0.004, m.z);
         tempObj.rotation.set(0, 0, 0);
         tempObj.scale.set(m.sx, 0.02, m.sz);
         tempObj.updateMatrix();
@@ -492,8 +497,8 @@ export const RoadNetwork: React.FC = () => {
               map={g.texture}
               emissiveMap={g.texture}
               emissive="#ffffff"
-              emissiveIntensity={0.8}
-              roughness={0.35}
+              emissiveIntensity={0.42}
+              roughness={0.38}
             />
           </mesh>
           <mesh position={[0, 7.8, -0.32]} rotation={[0, Math.PI, 0]}>
@@ -502,8 +507,8 @@ export const RoadNetwork: React.FC = () => {
               map={g.texture}
               emissiveMap={g.texture}
               emissive="#ffffff"
-              emissiveIntensity={0.8}
-              roughness={0.35}
+              emissiveIntensity={0.42}
+              roughness={0.38}
             />
           </mesh>
         </group>
@@ -556,16 +561,20 @@ export const RoadNetwork: React.FC = () => {
               </mesh>
             ))
           )}
-          {/* Dual 4-Lane Directional Arrows (inner + outer lanes!) behind Stop Bars */}
+          {/* Dual 4-Lane Directional Arrows aligned to India Left-Hand Traffic (matches LaneGraph.ts!) */}
           {[
-            { x: -1.9, z: -15.8, rotY: Math.PI },
-            { x: -5.1, z: -15.8, rotY: Math.PI },
-            { x: 1.9, z: 15.8, rotY: 0 },
-            { x: 5.1, z: 15.8, rotY: 0 },
-            { x: -15.8, z: 1.9, rotY: -Math.PI / 2 },
-            { x: -15.8, z: 5.1, rotY: -Math.PI / 2 },
-            { x: 15.8, z: -1.9, rotY: Math.PI / 2 },
-            { x: 15.8, z: -5.1, rotY: Math.PI / 2 },
+            // North approach (z=-15.8): Southbound (+Z) uses EAST/left side (x>0)
+            { x: 1.9, z: -15.8, rotY: Math.PI },
+            { x: 5.1, z: -15.8, rotY: Math.PI },
+            // South approach (z=+15.8): Northbound (-Z) uses WEST/left side (x<0)
+            { x: -1.9, z: 15.8, rotY: 0 },
+            { x: -5.1, z: 15.8, rotY: 0 },
+            // West approach (x=-15.8): Eastbound (+X) uses NORTH/left side (z<0)
+            { x: -15.8, z: -1.9, rotY: -Math.PI / 2 },
+            { x: -15.8, z: -5.1, rotY: -Math.PI / 2 },
+            // East approach (x=+15.8): Westbound (-X) uses SOUTH/left side (z>0)
+            { x: 15.8, z: 1.9, rotY: Math.PI / 2 },
+            { x: 15.8, z: 5.1, rotY: Math.PI / 2 },
           ].map((ar, ai) => (
             <group key={`arr-${ai}`} position={[ar.x, 0.008, ar.z]} rotation={[0, ar.rotY, 0]}>
               <mesh material={shared.markingWhite}>

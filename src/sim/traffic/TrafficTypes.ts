@@ -57,6 +57,7 @@ export interface ZoneTrafficStats {
   zoneId: string;
   label: string;
   activeCount: number;
+  avgSpeedKmh?: number;
   avgWaitSec: number;
   congestion: CongestionLevel;
 }

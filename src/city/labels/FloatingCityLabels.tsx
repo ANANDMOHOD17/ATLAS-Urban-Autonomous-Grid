@@ -4,13 +4,14 @@ import { useAtlasStore } from '../../store/atlasStore';
 import { useTrafficStore } from '../../store/trafficStore';
 import { useEventStore } from '../../store/eventStore';
 import { JunctionId } from '../../sim/traffic/TrafficTypes';
+import { JUNCTION_COORDS } from '../../sim/traffic/LaneGraph';
 
 /**
- * Floating 3D Badges matching Reference exactly:
+ * Floating 3D Badges (all clickable to focus camera + show nearby signals, congestion & CCTV!):
  * - J1–J4 live signal countdowns (`J1 · 9s`)
  * - Zone labels (`ZONE A · DOWNTOWN`..`ZONE D · MEDICAL`)
- * - Landmarks (`ATLAS GENERAL HOSPITAL`, `RAILWAY STATION`, `BUS TERMINAL`)
- * - Dynamic alerts (`ROADWORK · LANE CLOSED`, `ZONE A GRID SURGE · ISOLATED < 10ms`)
+ * - Landmarks (`ATLAS GENERAL HOSPITAL`, `GREENVIEW PARK`, `RAILWAY STATION`, `BUS TERMINAL`)
+ * - Dynamic alerts (`ROADWORK · LANE CLOSED`, `ZONE A GRID SURGE`, `ACCIDENT SITE` anchored to actual junction!)
  */
 export const FloatingCityLabels: React.FC = () => {
   const show3DTags = useAtlasStore((s) => s.show3DTags);
@@ -22,70 +23,124 @@ export const FloatingCityLabels: React.FC = () => {
   const roadworks = useEventStore((s) => s.roadworks);
   const gridSurges = useEventStore((s) => s.gridSurges);
   const accident = useEventStore((s) => s.accident);
+  const setSelectedObject = useEventStore((s) => s.setSelectedObject);
 
   if (!show3DTags || introActive || teaserActive || tourActive) return null;
 
-  const jItems: { id: JunctionId; pos: [number, number, number] }[] = [
-    { id: 'J1', pos: [64, 15, -64] },
-    { id: 'J2', pos: [-64, 15, -64] },
-    { id: 'J3', pos: [64, 15, 64] },
-    { id: 'J4', pos: [-64, 15, 64] },
+  const jItems: { id: JunctionId; name: string; district: string; pos: [number, number, number] }[] = [
+    { id: 'J1', name: 'Downtown Junction', district: 'Zone A – Downtown Hub', pos: [64, 15, -64] },
+    { id: 'J2', name: 'Greenview Junction', district: 'Zone B – Greenview Residential', pos: [-64, 15, -64] },
+    { id: 'J3', name: 'Tech & Logistics Junction', district: 'Zone C – Tech & Logistics', pos: [64, 15, 64] },
+    { id: 'J4', name: 'Medical Junction', district: 'Zone D – Medical & Civic', pos: [-64, 15, 64] },
   ];
+
+  const selectPlace = (
+    id: string,
+    name: string,
+    category: string,
+    district: string,
+    pos: [number, number, number],
+    height = 14
+  ) =>
+    setSelectedObject({
+      id,
+      name,
+      category,
+      district,
+      position: pos,
+      height,
+      status: 'Active (Simulation)',
+      energyMw: 'N/A',
+      alerts: 'None',
+    });
+
+  const accCoord = JUNCTION_COORDS[accident.junctionId] ?? JUNCTION_COORDS.J3;
 
   return (
     <group name="floating-city-labels">
-      {/* Live Junction Countdown Pills */}
-      {jItems.map(({ id, pos }) => {
+      {/* Live Junction Countdown Pills (clickable!) */}
+      {jItems.map(({ id, name, district, pos }) => {
         const j = junctions[id];
         const cd = j?.countdown ?? 9;
         const isGreen = j?.ewState === 'green' || j?.nsState === 'green';
+        const isYellow = j?.ewState === 'yellow' || j?.nsState === 'yellow';
         return (
           <Html key={id} position={pos} center occlude={false}>
-            <div className="pointer-events-none whitespace-nowrap px-2.5 py-0.5 rounded-full bg-slate-950/82 backdrop-blur-sm border border-white/15 text-[10.5px] font-mono font-bold text-white flex items-center gap-1.5 shadow-lg">
+            <button
+              type="button"
+              onClick={() => selectPlace(`junc-${id}`, `${id} · ${name}`, 'JUNCTION', district, [pos[0], 4, pos[2]], 10)}
+              className="pointer-events-auto cursor-pointer whitespace-nowrap px-2.5 py-0.5 rounded-full bg-slate-950/90 hover:bg-slate-900 backdrop-blur-sm border border-white/20 hover:border-sky-400/60 text-[10.5px] font-mono font-bold text-white flex items-center gap-1.5 shadow-lg transition"
+            >
               <span
                 className="w-2 h-2 rounded-full"
-                style={{ backgroundColor: isGreen ? '#10b981' : '#ef4444' }}
+                style={{ backgroundColor: isGreen ? '#10b981' : isYellow ? '#f59e0b' : '#ef4444' }}
               />
               <span>
                 {id} · {cd}s
               </span>
-            </div>
+            </button>
           </Html>
         );
       })}
 
       {/* Zone Badges */}
       {[
-        { id: 'za', text: 'ZONE A · DOWNTOWN', pos: [92, 42, -90] as [number, number, number], dot: '#3b82f6' },
-        { id: 'zb', text: 'ZONE B · GREENVIEW', pos: [-84, 24, -84] as [number, number, number], dot: '#10b981' },
-        { id: 'zc', text: 'ZONE C · TECH HUB', pos: [88, 22, 92] as [number, number, number], dot: '#f59e0b' },
-        { id: 'zd', text: 'ZONE D · MEDICAL', pos: [-88, 20, 92] as [number, number, number], dot: '#ef4444' },
+        { id: 'za', text: 'ZONE A · DOWNTOWN', dist: 'Zone A – Downtown Hub', pos: [92, 42, -90] as [number, number, number], dot: '#3b82f6' },
+        { id: 'zb', text: 'ZONE B · GREENVIEW', dist: 'Zone B – Greenview Residential', pos: [-84, 24, -84] as [number, number, number], dot: '#10b981' },
+        { id: 'zc', text: 'ZONE C · TECH HUB', dist: 'Zone C – Tech & Logistics', pos: [88, 22, 92] as [number, number, number], dot: '#f59e0b' },
+        { id: 'zd', text: 'ZONE D · MEDICAL', dist: 'Zone D – Medical & Civic', pos: [-88, 20, 92] as [number, number, number], dot: '#ef4444' },
       ].map((z) => (
         <Html key={z.id} position={z.pos} center occlude={false}>
-          <div className="pointer-events-none whitespace-nowrap px-2.5 py-0.5 rounded-full bg-slate-950/76 border border-white/15 text-[9px] font-mono font-semibold tracking-wider text-white/95 flex items-center gap-1.5 shadow">
+          <button
+            type="button"
+            onClick={() => selectPlace(z.id, z.text, 'DISTRICT', z.dist, [z.pos[0], 4, z.pos[2]], 22)}
+            className="pointer-events-auto cursor-pointer whitespace-nowrap px-2.5 py-0.5 rounded-full bg-slate-950/80 hover:bg-slate-900 backdrop-blur-sm border border-white/20 hover:border-sky-400/50 text-[9px] font-mono font-semibold tracking-wider text-white flex items-center gap-1.5 shadow transition"
+          >
             <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: z.dot }} />
             <span>{z.text}</span>
-          </div>
+          </button>
         </Html>
       ))}
 
-      {/* Landmark Tags */}
+      {/* Clickable Landmark Tags (Hospital, Greenview Park, Railway Station, Bus Terminal) */}
       <Html position={[-96, 33, 32]} center occlude={false}>
-        <div className="pointer-events-none whitespace-nowrap px-2.5 py-0.5 rounded-full bg-slate-950/80 border border-red-400/40 text-[9px] font-mono font-bold text-white flex items-center gap-1 shadow">
+        <button
+          type="button"
+          onClick={() => selectPlace('landmark-hospital', 'ATLAS General Hospital', 'HOSPITAL', 'Zone D – Medical & Civic', [-96, 4, 32], 26)}
+          className="pointer-events-auto cursor-pointer whitespace-nowrap px-2.5 py-0.5 rounded-full bg-slate-950/80 hover:bg-slate-900 border border-red-400/40 hover:border-red-300 text-[9px] font-mono font-bold text-white flex items-center gap-1 shadow transition"
+        >
           <span className="text-red-400">+</span>
           <span>ATLAS GENERAL HOSPITAL</span>
-        </div>
+        </button>
       </Html>
-      <Html position={[0, 21, 148]} center occlude={false}>
-        <div className="pointer-events-none whitespace-nowrap px-2.5 py-0.5 rounded-full bg-slate-950/76 border border-white/15 text-[9px] font-mono font-semibold text-white shadow">
+      <Html position={[-32, 9.5, -34]} center occlude={false}>
+        <button
+          type="button"
+          onClick={() => selectPlace('landmark-park', 'Greenview Central Park', 'PARK', 'Zone B – Greenview Residential', [-32, 2.5, -34], 12)}
+          className="pointer-events-auto cursor-pointer whitespace-nowrap px-2.5 py-0.5 rounded-full bg-slate-950/80 hover:bg-slate-900 border border-emerald-400/40 hover:border-emerald-300 text-[9px] font-mono font-semibold text-emerald-200 flex items-center gap-1 shadow transition"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+          <span>GREENVIEW PARK</span>
+        </button>
+      </Html>
+      <Html position={[0, 18.8, 148]} center occlude={false}>
+        <button
+          type="button"
+          onClick={() => selectPlace('landmark-station', 'Central Railway Station', 'TRANSIT', 'South Corridor', [0, 4, 159], 16)}
+          className="pointer-events-auto cursor-pointer whitespace-nowrap px-2.5 py-0.5 rounded-full bg-slate-950/80 hover:bg-slate-900 backdrop-blur-sm border border-white/20 hover:border-sky-400/50 text-[9px] font-mono font-semibold text-white shadow transition"
+        >
           RAILWAY STATION
-        </div>
+        </button>
       </Html>
       <Html position={[-32, 11, 112.5]} center occlude={false}>
-        <div className="pointer-events-none whitespace-nowrap px-2.5 py-0.5 rounded-full bg-slate-950/76 border border-white/15 text-[9px] font-mono font-semibold text-amber-200 flex items-center gap-1 shadow">
+        <button
+          type="button"
+          onClick={() => selectPlace('landmark-bus', 'Metro Bus Terminal', 'TRANSIT', 'Zone D – Medical & Civic', [-32, 4, 112.5], 10)}
+          className="pointer-events-auto cursor-pointer whitespace-nowrap px-2.5 py-0.5 rounded-full bg-slate-950/80 hover:bg-slate-900 backdrop-blur-sm border border-white/20 hover:border-amber-300/60 text-[9px] font-mono font-semibold text-amber-200 flex items-center gap-1 shadow transition"
+        >
           <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
           <span>BUS TERMINAL</span>
-        </div>
+        </button>
       </Html>
 
       {/* Active Roadwork Badges */}
@@ -94,7 +149,7 @@ export const FloatingCityLabels: React.FC = () => {
         if (!rw.active) return null;
         return (
           <Html key={`rw-${zk}`} position={[rw.position[0], 9.5, rw.position[2]]} center occlude={false}>
-            <div className="pointer-events-none whitespace-nowrap px-2.5 py-0.5 rounded-full bg-slate-950/88 border border-amber-400/70 text-[9.5px] font-mono font-bold text-amber-300 flex items-center gap-1.5 shadow-lg">
+            <div className="pointer-events-none whitespace-nowrap px-2.5 py-0.5 rounded-full bg-slate-950/90 backdrop-blur-sm border border-amber-400/70 text-[9.5px] font-mono font-bold text-amber-300 flex items-center gap-1.5 shadow-lg">
               <span className="w-2 h-2 rounded-full bg-amber-400" />
               <span>ROADWORK · LANE CLOSED</span>
             </div>
@@ -117,11 +172,11 @@ export const FloatingCityLabels: React.FC = () => {
         );
       })}
 
-      {/* Accident Site Badge */}
+      {/* Accident Site Badge (anchored dynamically to the ACTUAL crash junction!) */}
       {accident.active && (
-        <Html position={[64, 19, 64]} center occlude={false}>
+        <Html position={[accCoord.x, 19, accCoord.z]} center occlude={false}>
           <div className="pointer-events-none whitespace-nowrap px-2.5 py-0.5 rounded-full bg-red-950/90 border border-red-400 text-[9.5px] font-mono font-bold text-red-200 shadow-lg">
-            ACCIDENT SITE • WRONG-WAY CRASH
+            ACCIDENT SITE ({accident.junctionId}) • WRONG-WAY CRASH
           </div>
         </Html>
       )}

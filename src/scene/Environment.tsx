@@ -27,8 +27,8 @@ const E_FOG_FOG = new THREE.Color('#adc0d2');
 const E_STM_TOP = new THREE.Color('#0c1424');
 const E_STM_HOR = new THREE.Color('#233247');
 const E_STM_FOG = new THREE.Color('#1d2a3d');
-const E_GND_DAY = new THREE.Color('#adb8c4');
-const E_GND_NIGHT = new THREE.Color('#0f1a2d');
+const E_GND_DAY = new THREE.Color('#5c756d');
+const E_GND_NIGHT = new THREE.Color('#0c171b');
 
 export const CityEnvironment: React.FC = () => {
   const [outskirtsReady, setOutskirtsReady] = useState(false);
@@ -157,7 +157,7 @@ export const CityEnvironment: React.FC = () => {
       </mesh>
 
       {/* Procedural IBL Environment for Realistic Glass & Metal Reflections */}
-      <Environment resolution={128} frames={1} environmentIntensity={0.78}>
+      <Environment resolution={128} frames={1} environmentIntensity={0.56}>
         <Lightformer form="rect" intensity={2.0} color="#cce3ff" scale={[140, 50, 1]} position={[0, 75, -80]} rotation={[0.4, 0, 0]} />
         <Lightformer form="rect" intensity={1.35} color="#fff1dc" scale={[110, 30, 1]} position={[90, 28, 60]} rotation={[0, -Math.PI / 2, 0]} />
         <Lightformer form="rect" intensity={1.15} color="#a4d4ff" scale={[110, 28, 1]} position={[-90, 28, 20]} rotation={[0, Math.PI / 2, 0]} />
@@ -200,7 +200,7 @@ export const CityEnvironment: React.FC = () => {
       {/* Massive Haze-Matched Urban Ground Plane (zero green band, zero world drop-off!) */}
       <mesh position={[0, ELEV.outerGround, 10]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[CITY_EXTENT.horizonSize * 1.8, CITY_EXTENT.horizonSize * 1.8]} />
-        <meshStandardMaterial ref={groundMatRef} color="#adb8c4" roughness={0.94} metalness={0.04} />
+        <meshStandardMaterial ref={groundMatRef} color="#5c756d" roughness={0.94} metalness={0.04} />
       </mesh>
 
       {/* Endless Instanced Procedural Districts + Parks + Rolling Distant Hills */}
