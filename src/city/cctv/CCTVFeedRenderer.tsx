@@ -211,8 +211,8 @@ export const CCTVFeedRenderer: React.FC = () => {
       }
     } finally {
       gl.shadowMap.autoUpdate = prevShadowAuto;
-      gl.setViewport(prevViewport.x / pr, prevViewport.y / pr, prevViewport.z / pr, prevViewport.w / pr);
-      gl.setScissor(prevScissor.x / pr, prevScissor.y / pr, prevScissor.z / pr, prevScissor.w / pr);
+      gl.setViewport(prevViewport);
+      gl.setScissor(prevScissor);
       gl.setScissorTest(prevScissorTest);
       gl.setClearColor(prevClearColor, prevAlpha);
       gl.setRenderTarget(prevTarget);
