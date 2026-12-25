@@ -31,6 +31,7 @@ jobs:
         run: npm run build
         env:
           VITE_BASE_PATH: /ATLAS-Urban-Autonomous-Grid/
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

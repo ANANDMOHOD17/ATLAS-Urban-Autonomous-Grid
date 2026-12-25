@@ -1,12 +1,20 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from contextlib import asynccontextmanager
 from typing import Set
 
-from fastapi import FastAPI, Header, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+logging.basicConfig(
+    level=os.getenv("ATLAS_LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
+logger = logging.getLogger("atlas.backend")
 
 from .api.ai import ai_router
 from .api.analytics import analytics_router
@@ -93,10 +101,15 @@ cors_origins = [
     o.strip()
     for o in os.getenv(
         "ATLAS_CORS_ORIGINS",
-        "http://localhost:5173,http://127.0.0.1:5173,https://ai-studio-applet-webapp-dfbb2.web.app,https://ai-studio-applet-webapp-dfbb2.firebaseapp.com",
+        "https://anandmohod17.github.io,http://localhost:5173,http://127.0.0.1:5173",
     ).split(",")
     if o.strip()
 ]
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 app.add_middleware(
     CORSMiddleware,
@@ -145,6 +158,11 @@ async def broadcast_overview() -> None:
             dead.add(ws)
     for ws in dead:
         intelligence_clients.discard(ws)
+
+
+@app.get("/health")
+def health_root() -> dict:
+    return health()
 
 
 @app.get("/api/health")

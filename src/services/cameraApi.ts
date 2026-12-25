@@ -1,6 +1,16 @@
+// Single centralized backend URL configuration (local dev vs production build env var)
+const LOCAL_API_BASE_URL = 'http://localhost:8000';
+const ENV_API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').trim();
+
+export const isLocalRuntime =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
 export const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
+  ENV_API_BASE_URL || (isLocalRuntime ? LOCAL_API_BASE_URL : '')
 ).replace(/\/+$/, '');
+
+export const isBackendConfigured = Boolean(API_BASE_URL);
 
 export type CameraType = 'usb_webcam' | 'ip_camera' | 'rtsp_camera' | 'demo_camera';
 export type CameraStatus = 'ONLINE' | 'OFFLINE' | 'CONNECTING' | 'ERROR' | 'UNAUTHORIZED';
