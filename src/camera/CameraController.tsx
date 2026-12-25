@@ -12,6 +12,7 @@ import { useCityStore } from '../store/useCityStore';
 import { clamp } from '../utils/seededRandom';
 import { useEventStore } from '../store/eventStore';
 import { ambulanceWorldPos } from '../city/events/Step5EventsLayer';
+import { accidentBridge } from '../sim/accident/accidentBridge';
 
 const CAMERA_RADIUS = 0.72;
 const WORLD_MIN_X = -240;
@@ -92,6 +93,8 @@ export const CameraController: React.FC = () => {
   const resetCameraToOverview = useCityStore((s) => s.resetCameraToOverview);
   const followAmbulance = useEventStore((s) => s.ambulance.active && s.ambulance.followCamera);
   const toggleFollowAmbulance = useEventStore((s) => s.toggleFollowAmbulance);
+  const followAccident = useEventStore((s) => s.accident.active && s.accident.followCamera);
+  const setAccidentFollowCamera = useEventStore((s) => s.setAccidentFollowCamera);
   const selectedObject = useEventStore((s) => s.selectedObject);
 
   const transitioningRef = useRef(false);
@@ -202,10 +205,13 @@ export const CameraController: React.FC = () => {
       if (useEventStore.getState().ambulance.followCamera) {
         toggleFollowAmbulance();
       }
+      if (useEventStore.getState().accident.followCamera) {
+        setAccidentFollowCamera(false);
+      }
     };
     ctrl.addEventListener('start', onStart);
     return () => ctrl.removeEventListener('start', onStart);
-  }, [toggleFollowAmbulance]);
+  }, [toggleFollowAmbulance, setAccidentFollowCamera]);
 
   const tmpPos = useMemo(() => new THREE.Vector3(), []);
   const tmpLook = useMemo(() => new THREE.Vector3(), []);
@@ -218,6 +224,14 @@ export const CameraController: React.FC = () => {
       tmpPos.set(ambulanceWorldPos.x - 20, 18, ambulanceWorldPos.z + 24);
       camera.position.lerp(tmpPos, 1 - Math.exp(-delta * 4.0));
       ctrl.target.lerp(ambulanceWorldPos, 1 - Math.exp(-delta * 5.0));
+      ctrl.update();
+      return;
+    }
+
+    if (followAccident && ctrl) {
+      tmpPos.copy(accidentBridge.cameraFocusPos).add(accidentBridge.cameraOffset);
+      camera.position.lerp(tmpPos, 1 - Math.exp(-delta * 3.6));
+      ctrl.target.lerp(accidentBridge.cameraFocusPos, 1 - Math.exp(-delta * 4.6));
       ctrl.update();
       return;
     }

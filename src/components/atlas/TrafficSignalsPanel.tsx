@@ -116,6 +116,9 @@ export const TrafficSignalsPanel: React.FC<{ mobileDrawer?: boolean }> = ({ mobi
 
   const signalMode = useTrafficStore((s) => s.signalMode);
   const setSignalMode = useTrafficStore((s) => s.setSignalMode);
+  const flyoverDebug = useTrafficStore((s) => s.flyoverDebug);
+  const toggleFlyoverDebug = useTrafficStore((s) => s.toggleFlyoverDebug);
+  const flyoverStats = useTrafficStore((s) => s.flyoverStats);
   const setFixedGreenDuration = useTrafficStore((s) => s.setFixedGreenDuration);
   const requestForceGreen = useTrafficStore((s) => s.requestForceGreen);
   const junctions = useTrafficStore((s) => s.junctions);
@@ -233,12 +236,36 @@ export const TrafficSignalsPanel: React.FC<{ mobileDrawer?: boolean }> = ({ mobi
             </div>
 
             {adaptiveOpen && (
-              <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-current/10 font-mono text-[10px]">
-                <span className="opacity-75">{adaptiveOn ? '4 Synced' : 'Fixed Cycle'}</span>
-                <span className={`font-bold ${adaptiveOn ? (isDay ? 'text-emerald-800' : 'text-emerald-400') : 'opacity-70'}`}>
-                  Wait -{adaptiveOn ? fedWaitSavedPct : 0}%
-                </span>
-                <span className="opacity-75">{adaptiveOn ? 'Adaptive' : 'Manual'}</span>
+              <div className="space-y-1.5 mt-2.5 pt-2 border-t border-current/10 font-mono text-[10px]">
+                <div className="flex items-center justify-between">
+                  <span className="opacity-75">{adaptiveOn ? '4 Synced' : 'Fixed Cycle'}</span>
+                  <span className={`font-bold ${adaptiveOn ? (isDay ? 'text-emerald-800' : 'text-emerald-400') : 'opacity-70'}`}>
+                    Wait -{adaptiveOn ? fedWaitSavedPct : 0}%
+                  </span>
+                  <span className="opacity-75">{adaptiveOn ? 'Adaptive' : 'Manual'}</span>
+                </div>
+                <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-current/10">
+                  <button
+                    type="button"
+                    onClick={toggleFlyoverDebug}
+                    className={`px-2 py-0.5 rounded-full text-[9px] font-bold transition ${
+                      flyoverDebug
+                        ? 'bg-sky-600 text-white'
+                        : 'bg-current/10 opacity-75 hover:opacity-100'
+                    }`}
+                  >
+                    {flyoverDebug ? 'Flyover Debug: ON' : 'Flyover Debug'}
+                  </button>
+                  <span className="text-[9px] opacity-80">
+                    {flyoverStats.count}/{flyoverStats.cap} · {flyoverStats.avgSpeedKmh}km/h · {flyoverStats.stoppedCount} stop
+                  </span>
+                </div>
+                {flyoverDebug && (
+                  <div className="text-[8.5px] opacity-75 flex items-center justify-between">
+                    <span>Respawns (&gt;10s): {flyoverStats.respawnCount}</span>
+                    <span>Target: 0 stuck</span>
+                  </div>
+                )}
               </div>
             )}
           </div>

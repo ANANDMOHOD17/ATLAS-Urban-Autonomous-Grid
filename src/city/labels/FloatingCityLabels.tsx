@@ -4,7 +4,7 @@ import { useAtlasStore } from '../../store/atlasStore';
 import { useTrafficStore } from '../../store/trafficStore';
 import { useEventStore } from '../../store/eventStore';
 import { JunctionId } from '../../sim/traffic/TrafficTypes';
-import { JUNCTION_COORDS } from '../../sim/traffic/LaneGraph';
+import { ZONE_DEFAULT_LOCATIONS } from '../../sim/accident/roadGraph';
 
 /**
  * Floating 3D Badges (all clickable to focus camera + show nearby signals, congestion & CCTV!):
@@ -54,7 +54,8 @@ export const FloatingCityLabels: React.FC = () => {
       alerts: 'None',
     });
 
-  const accCoord = JUNCTION_COORDS[accident.junctionId] ?? JUNCTION_COORDS.J3;
+  const accCoord = accident.location ?? ZONE_DEFAULT_LOCATIONS[accident.zone] ?? ZONE_DEFAULT_LOCATIONS.B;
+  const previewCustom = !accident.active ? accident.customLocation : null;
 
   return (
     <group name="floating-city-labels">
@@ -172,11 +173,24 @@ export const FloatingCityLabels: React.FC = () => {
         );
       })}
 
-      {/* Accident Site Badge (anchored dynamically to the ACTUAL crash junction!) */}
+      {/* Pre-Start Custom Clicked Road Point Pin */}
+      {previewCustom && (
+        <Html position={[previewCustom.x, 4.5, previewCustom.z]} center occlude={false}>
+          <div className="pointer-events-none whitespace-nowrap px-2.5 py-0.5 rounded-full bg-amber-950/90 border border-amber-400 text-[9px] font-mono font-bold text-amber-200 flex items-center gap-1.5 shadow-lg">
+            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+            <span>CRASH TARGET · {previewCustom.label}</span>
+          </div>
+        </Html>
+      )}
+
+      {/* Accident Site Badge (anchored dynamically to the EXACT crash point!) */}
       {accident.active && (
         <Html position={[accCoord.x, 19, accCoord.z]} center occlude={false}>
-          <div className="pointer-events-none whitespace-nowrap px-2.5 py-0.5 rounded-full bg-red-950/90 border border-red-400 text-[9.5px] font-mono font-bold text-red-200 shadow-lg">
-            ACCIDENT SITE ({accident.junctionId}) • WRONG-WAY CRASH
+          <div className="pointer-events-none whitespace-nowrap px-2.5 py-0.5 rounded-full bg-red-950/90 border border-red-400 text-[9.5px] font-mono font-bold text-red-200 shadow-lg flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+            <span>
+              ACCIDENT ({accident.zone} · {accident.junctionId}) • {accident.collisionType === 'head-on' ? 'HEAD-ON' : 'SIDE IMPACT'}
+            </span>
           </div>
         </Html>
       )}

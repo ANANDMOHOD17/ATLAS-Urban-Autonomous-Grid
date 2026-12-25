@@ -16,6 +16,9 @@ import { useEnvironmentStore } from '../../store/environmentStore';
 import { computeDayNightState } from '../../environment/dayNight/dayNightCycle';
 import { ProceduralVehicleModel, VehicleLightRefs } from './VehicleModels';
 import { cctvBridge } from '../cctv/cctvBridge';
+import { accidentBridge } from '../../sim/accident/accidentBridge';
+import { flyoverDebugBridge } from '../../sim/traffic/flyoverDebugBridge';
+import { Html } from '@react-three/drei';
 import {
   computeCrossRouteClearance,
   isBlockedByStaticObstacle,
@@ -35,10 +38,13 @@ interface VehicleAgent {
   isBraking: boolean;
   isTurning: boolean;
   isEmergencyActive: boolean;
+  stopReason: string;
 }
 
 /** Single centralized active vehicle cap across the expanded 4-lane city simulation */
 export const MAX_ACTIVE_VEHICLES = 44;
+/** Explicit cap on simultaneous Flyover Skyway vehicles (prevents ramp/deck saturation!) */
+export const MAX_FLYOVER_VEHICLES = 12;
 
 const DENSITY_COUNTS: Record<TrafficDensityLevel, number> = {
   low: Math.min(20, MAX_ACTIVE_VEHICLES),
@@ -76,6 +82,7 @@ const CATEGORY_MIX: VehicleCategory[] = [
 export const TrafficManager: React.FC = () => {
   const densityLevel = useTrafficStore((s) => s.densityLevel);
   const emergencyDispatch = useTrafficStore((s) => s.emergencyDispatch);
+  const flyoverDebug = useTrafficStore((s) => s.flyoverDebug);
   const resolvedQuality = useEnvironmentStore((s) => s.resolvedQuality);
 
   const routes = useMemo(() => getCityLaneRoutes(), []);
@@ -109,6 +116,7 @@ export const TrafficManager: React.FC = () => {
       isBraking: false,
       isTurning: false,
       isEmergencyActive: false,
+      stopReason: 'OK',
     });
     list.push({
       id: 'em-pol-1',
@@ -122,6 +130,7 @@ export const TrafficManager: React.FC = () => {
       isBraking: false,
       isTurning: false,
       isEmergencyActive: false,
+      stopReason: 'OK',
     });
     list.push({
       id: 'em-fire-1',
@@ -135,16 +144,26 @@ export const TrafficManager: React.FC = () => {
       isBraking: false,
       isTurning: false,
       isEmergencyActive: false,
+      stopReason: 'OK',
     });
 
-    // Distribute remaining fleet evenly across ALL routes (guaranteed non-overlapping initial gap!)
+    // Distribute remaining fleet evenly across ALL routes, capping flyover traffic at MAX_FLYOVER_VEHICLES
+    // and enforcing generous initial spacing (>= 22m) so zero vehicles spawn on top of each other!
     const routeCounts = new Array(routes.length).fill(0);
+    let flyoverSpawned = 0;
+    const nonFlyoverRoutes = routes.filter((r) => !r.id.startsWith('skyway-'));
     for (let i = list.length; i < desired; i++) {
-      const rIdx = i % routes.length;
-      const route = routes[rIdx];
+      let rIdx = i % routes.length;
+      let route = routes[rIdx];
+      if (route.id.startsWith('skyway-') && flyoverSpawned >= MAX_FLYOVER_VEHICLES) {
+        route = nonFlyoverRoutes[i % nonFlyoverRoutes.length];
+        rIdx = routes.indexOf(route);
+      }
+      if (route.id.startsWith('skyway-')) flyoverSpawned += 1;
+
       const slot = routeCounts[rIdx]++;
-      const perRouteApprox = Math.ceil(desired / routes.length) + 1;
-      const t = ((slot + 0.35) / perRouteApprox) % 1;
+      const perRouteApprox = Math.max(3, Math.ceil(desired / routes.length) + 1);
+      const t = ((slot + 0.18 + (rIdx % 3) * 0.08) / perRouteApprox) % 0.92;
       const cat = route.isElevated
         ? (['sedan', 'suv', 'hatchback', 'taxi', 'van'][i % 5] as VehicleCategory)
         : CATEGORY_MIX[i % CATEGORY_MIX.length];
@@ -161,6 +180,7 @@ export const TrafficManager: React.FC = () => {
         isBraking: false,
         isTurning: false,
         isEmergencyActive: false,
+        stopReason: 'OK',
       });
     }
     return list;
@@ -188,8 +208,6 @@ export const TrafficManager: React.FC = () => {
   const routeMapRef = useRef<Map<string, VehicleAgent[]>>(new Map());
   const trackedPoolRef = useRef<{ id: string; label: 'VEH' | 'EMG'; category: VehicleCategory; position: THREE.Vector3 }[]>([]);
   const accumulatorRef = useRef(0);
-  const mergeLockIdRef = useRef<string | null>(null);
-  const mergeTurnParityRef = useRef(0);
   const FIXED_DT = 1 / 60;
 
   useFrame(({ clock }, rawDelta) => {
@@ -310,9 +328,9 @@ export const TrafficManager: React.FC = () => {
     const trackedVehicles = trackedPoolRef.current;
     trackedVehicles.length = agents.length;
     const skywayEB = routes.find((r) => r.id === 'skyway-eb');
+    const skywayEBOuter = routes.find((r) => r.id === 'skyway-eb-outer');
     const skywayWB = routes.find((r) => r.id === 'skyway-wb');
-    const skywayWtoS = routes.find((r) => r.id === 'skyway-w-to-s');
-    const skywayStoE = routes.find((r) => r.id === 'skyway-s-to-e');
+    const skywayWBOuter = routes.find((r) => r.id === 'skyway-wb-outer');
     const skywayEtoS = routes.find((r) => r.id === 'skyway-e-to-s');
     const skywayStoW = routes.find((r) => r.id === 'skyway-s-to-w');
 
@@ -324,6 +342,7 @@ export const TrafficManager: React.FC = () => {
 
       let desiredMax = a.targetSpeed;
       a.isBraking = false;
+      a.stopReason = 'OK';
 
       // A0. Smoothly ease speed down before elevated curves and accelerate back up after exiting
       if (a.route.isElevated) {
@@ -365,36 +384,43 @@ export const TrafficManager: React.FC = () => {
       }
 
       // Dynamic speed-aware safe following gap (length + speed scaled!)
-      const safeGap = spec.minGap + a.speed * 0.48;
+      const safeGap = spec.minGap + a.speed * (a.route.isElevated ? 0.42 : 0.48);
       if (minLeadDist < safeGap || cross.mustYield) {
         desiredMax = 0;
         a.isBraking = true;
+        a.stopReason = cross.mustYield ? 'CROSS_YIELD' : 'FOLLOW_GAP';
       } else if (minLeadDist < safeGap + 11) {
         const factor = (minLeadDist - safeGap) / 11;
         desiredMax = Math.min(desiredMax, Math.max(leadSpeed * 0.9, a.targetSpeed * factor));
         if (a.speed > desiredMax + 0.8) a.isBraking = true;
+        a.stopReason = 'FOLLOW_SLOW';
       }
 
-      // Alternating single-vehicle Y-junction merge mutex (prevents merge overlap & deadlock!)
-      if (a.route.isElevated && a.route.id.startsWith('skyway-')) {
-        const inMergeZone = Math.abs(snap.x) < 16 && snap.z > -3.5 && snap.z < 16.5 && snap.y > 10;
-        const approachingMerge = Math.abs(snap.x) < 28 && snap.z > -3.5 && snap.z < 26 && snap.y > 10 && !inMergeZone;
-        if (inMergeZone) {
-          if (!mergeLockIdRef.current) mergeLockIdRef.current = a.id;
-        } else if (mergeLockIdRef.current === a.id) {
-          mergeLockIdRef.current = null;
-          mergeTurnParityRef.current ^= 1;
-        } else if (approachingMerge && mergeLockIdRef.current && mergeLockIdRef.current !== a.id) {
-          // Wait cleanly outside merge zone until current occupant clears & exit has space
+      // Stateless, deadlock-free ramp merge/diverge yield (replaces leaky global mergeLockIdRef!).
+      // Opposing Eastbound lanes (skyway-eb/eb-outer) are 100% unobstructed!
+      if (a.route.id === 'skyway-s-to-w' && snap.x > -10 && snap.x < 10 && snap.z > 7.5 && snap.z < 16.0) {
+        const wbBlocker = snapshots.some((o, idx) => {
+          const oa = agents[idx];
+          if (!oa || oa.id === a.id || (oa.route.id !== 'skyway-wb' && oa.route.id !== 'skyway-wb-outer')) return false;
+          if (Math.abs(o.y - snap.y) > 2.2) return false;
+          return o.x > -24 && o.x < 14 && o.z > 0.5 && o.z < 6.4 && o.speed > 0.5;
+        });
+        if (wbBlocker && a.waitTimeSec < 4.5) {
           desiredMax = 0;
           a.isBraking = true;
-        } else if (approachingMerge && !mergeLockIdRef.current) {
-          // Check exit space ahead before entering merge zone
-          const exitBlocked = cross.gap < spec.length + 5.5;
-          if (exitBlocked) {
-            desiredMax = 0;
-            a.isBraking = true;
-          }
+          a.stopReason = 'MERGE_YIELD';
+        }
+      } else if (a.route.id === 'skyway-e-to-s' && snap.x > 14 && snap.x < 34 && snap.z > 1.5 && snap.z < 3.4) {
+        const outerBlocker = snapshots.some((o, idx) => {
+          const oa = agents[idx];
+          if (!oa || oa.id === a.id || oa.route.id !== 'skyway-wb-outer') return false;
+          if (Math.abs(o.y - snap.y) > 2.2) return false;
+          return o.x > 6 && o.x < 30 && Math.hypot(o.x - snap.x, o.z - snap.z) < 11;
+        });
+        if (outerBlocker && a.waitTimeSec < 4.5) {
+          desiredMax = 0;
+          a.isBraking = true;
+          a.stopReason = 'EXIT_YIELD';
         }
       }
 
@@ -404,27 +430,42 @@ export const TrafficManager: React.FC = () => {
         a.isBraking = true;
       }
 
-      // D. Traffic Signal Compliance at J1, J2, J3, J4
-      for (const stop of a.route.stops) {
-        let dt = stop.stopT - a.t;
-        if (dt < 0) dt += 1;
-        const distToStop = dt * a.route.length - spec.length * 0.5;
-        if (distToStop < -1 || distToStop > 26) continue;
+      // C2. Active Accident Exclusion Zone — nearby normal traffic stops cleanly before crash site!
+      if (!a.route.isElevated && accidentBridge.blockActive) {
+        const dx = accidentBridge.blockX - snap.x;
+        const dz = accidentBridge.blockZ - snap.z;
+        const dist = Math.hypot(dx, dz);
+        const fwdDot = dx * snap.fx + dz * snap.fz;
+        if (dist < accidentBridge.blockRadius + spec.length * 0.5 && fwdDot > -1) {
+          desiredMax = 0;
+          a.isBraking = true;
+        }
+      }
 
-        const sigState = controller.getAxisState(stop.junctionId, stop.axis);
-        if (sigState === 'red') {
-          if (distToStop <= 2.2) {
-            desiredMax = 0;
-            a.isBraking = true;
-          } else {
-            const safeSpeed = Math.sqrt(Math.max(0, 2 * spec.decel * 0.55 * (distToStop - 1.2)));
+      // D. Traffic Signal Compliance at J1, J2, J3, J4 (strictly ground-level only — zero signals on flyover!)
+      if (!a.route.isElevated) {
+        for (const stop of a.route.stops) {
+          let dt = stop.stopT - a.t;
+          if (dt < 0) dt += 1;
+          const distToStop = dt * a.route.length - spec.length * 0.5;
+          if (distToStop < -1 || distToStop > 26) continue;
+
+          const sigState = controller.getAxisState(stop.junctionId, stop.axis);
+          if (sigState === 'red') {
+            if (distToStop <= 2.2) {
+              desiredMax = 0;
+              a.isBraking = true;
+              a.stopReason = `SIGNAL:${stop.junctionId}`;
+            } else {
+              const safeSpeed = Math.sqrt(Math.max(0, 2 * spec.decel * 0.55 * (distToStop - 1.2)));
+              desiredMax = Math.min(desiredMax, safeSpeed);
+              a.isBraking = true;
+            }
+          } else if (sigState === 'yellow' && distToStop > 5.5) {
+            const safeSpeed = Math.sqrt(Math.max(0, 2 * spec.decel * 0.65 * (distToStop - 1.0)));
             desiredMax = Math.min(desiredMax, safeSpeed);
             a.isBraking = true;
           }
-        } else if (sigState === 'yellow' && distToStop > 5.5) {
-          const safeSpeed = Math.sqrt(Math.max(0, 2 * spec.decel * 0.65 * (distToStop - 1.0)));
-          desiredMax = Math.min(desiredMax, safeSpeed);
-          a.isBraking = true;
         }
       }
 
@@ -470,46 +511,81 @@ export const TrafficManager: React.FC = () => {
           if (a.route.closed) {
             if (a.t >= 1) a.t -= 1;
           } else {
-            // Smooth connected turnaround across ALL 8 elevated Flyover lanes (only if entry space is free!)
+            // Smooth connected one-way turnarounds across ALL 6 legal Flyover Skyway lanes!
+            // If primary return lane entry is occupied, fall back to an alternate free lane so exits never jam!
             if (a.t >= 0.992) {
-              const targetReturn =
+              const preferRamp = i % 2 === 0;
+              const candidates = (
                 a.route.id === 'skyway-eb'
-                  ? skywayEtoS || skywayWB
+                  ? preferRamp
+                    ? [skywayEtoS, skywayWB, skywayWBOuter]
+                    : [skywayWB, skywayEtoS, skywayWBOuter]
                   : a.route.id === 'skyway-eb-outer'
-                    ? routes.find((r) => r.id === 'skyway-wb-outer') || skywayWB
+                    ? [skywayWBOuter, skywayWB, skywayEtoS]
                     : a.route.id === 'skyway-wb'
-                      ? skywayWtoS || skywayEB
+                      ? [skywayEB, skywayEBOuter]
                       : a.route.id === 'skyway-wb-outer'
-                        ? routes.find((r) => r.id === 'skyway-eb-outer') || skywayEB
-                        : a.route.id === 'skyway-w-to-s'
-                          ? skywayStoE
-                          : a.route.id === 'skyway-s-to-e'
-                            ? skywayEtoS || skywayWB
-                            : a.route.id === 'skyway-e-to-s'
-                              ? skywayStoW || skywayStoE
-                              : a.route.id === 'skyway-s-to-w'
-                                ? skywayEB
-                                : skywayEB;
-              if (targetReturn) {
-                const entryReq = (spec.length + spec.minGap + 5) / targetReturn.length;
-                const entryClear = !agents.some(
-                  (o) => o.id !== a.id && o.route.id === targetReturn.id && o.t < entryReq
-                );
-                if (entryClear) {
-                  a.route = targetReturn;
-                  a.t = 0.008;
-                  a.speed = Math.min(a.speed, 6.5);
-                } else {
-                  a.t = 0.992;
-                  a.speed = 0;
-                  a.isBraking = true;
-                }
+                        ? [skywayEBOuter, skywayEB]
+                        : a.route.id === 'skyway-e-to-s'
+                          ? [skywayStoW, skywayEB]
+                          : a.route.id === 'skyway-s-to-w'
+                            ? [skywayEB, skywayEBOuter]
+                            : [skywayEB, skywayWB]
+              ).filter((r): r is LaneRoute => Boolean(r));
+
+              const chosen = candidates.find((cand) => {
+                const startPt = cand.curve.getPointAt(0.008);
+                const startTan = cand.curve.getTangentAt(0.008);
+                const sLen = Math.hypot(startTan.x, startTan.z) || 1;
+                const sfx = startTan.x / sLen;
+                const sfz = startTan.z / sLen;
+                const minDist = spec.length + spec.minGap + 5;
+                return !agents.some((o, oi) => {
+                  if (o.id === a.id) return false;
+                  if (o.route.id === cand.id && o.t < minDist / cand.length) return true;
+                  const os = snapshots[oi];
+                  if (!os || Math.abs(os.y - startPt.y) > 2.2) return false;
+                  // Ignore vehicles on opposing or parallel lanes — only check same-lane, same-direction traffic!
+                  const dot = os.fx * sfx + os.fz * sfz;
+                  if (dot < 0.5) return false;
+                  const lat = Math.abs(-(os.x - startPt.x) * sfz + (os.z - startPt.z) * sfx);
+                  return lat < 1.9 && Math.hypot(os.x - startPt.x, os.z - startPt.z) < minDist;
+                });
+              });
+              if (chosen) {
+                a.route = chosen;
+                a.t = 0.008;
+                a.speed = Math.max(4.0, Math.min(a.speed, 9.5));
               } else {
                 a.t = 0.992;
                 a.speed = 0;
+                a.isBraking = true;
+                a.stopReason = `EXIT_FULL:${candidates[0]?.id ?? 'skyway'}`;
               }
             }
           }
+        }
+
+        // Last-resort SAFETY NET ONLY (never replaces real fix!):
+        // If an elevated vehicle is somehow stuck > 10s, safely relocate to clearest entry & log it.
+        if (a.route.isElevated && a.waitTimeSec > 10.0) {
+          const allSky = [skywayEB, skywayEBOuter, skywayWB, skywayWBOuter, skywayEtoS, skywayStoW].filter(
+            (r): r is LaneRoute => Boolean(r)
+          );
+          const openLane =
+            allSky.find((cand) => {
+              const req = 24 / cand.length;
+              return !agents.some((o) => o.id !== a.id && o.route.id === cand.id && o.t < req);
+            }) ?? skywayEB ?? a.route;
+          const logMsg = `[ATLAS Flyover Safety Net] Respawned ${a.id} from ${a.route.id} t=${(a.t * 100).toFixed(1)}% after ${a.waitTimeSec.toFixed(1)}s (${a.stopReason}) -> ${openLane.id}`;
+          console.warn(logMsg);
+          flyoverDebugBridge.respawnCount += 1;
+          flyoverDebugBridge.respawnLogs = [logMsg, ...flyoverDebugBridge.respawnLogs.slice(0, 19)];
+          a.route = openLane;
+          a.t = 0.01;
+          a.speed = a.targetSpeed * 0.6;
+          a.waitTimeSec = 0;
+          a.stopReason = 'OK';
         }
       }
 
@@ -652,6 +728,39 @@ export const TrafficManager: React.FC = () => {
       const avgSpeedKmh = Math.round((speedSum / Math.max(1, agents.length)) * 3.6);
       cctvBridge.vehicles = trackedVehicles;
 
+      // Update live Flyover Debug Bridge (zero React churn!)
+      flyoverDebugBridge.activeMergeLock = null;
+      let flyCount = 0;
+      let flySpeedSum = 0;
+      let flyStopped = 0;
+      const nextDbg = [];
+      for (let i = 0; i < agents.length; i++) {
+        const a = agents[i];
+        if (!a.route.id.startsWith('skyway-')) continue;
+        flyCount += 1;
+        flySpeedSum += a.speed;
+        if (a.speed < 0.8) flyStopped += 1;
+        nextDbg.push({
+          id: a.id,
+          routeId: a.route.id,
+          lane: a.route.id.replace('skyway-', ''),
+          speedKmh: Math.round(a.speed * 3.6),
+          progressPct: Math.round(a.t * 100),
+          nextWaypoint: `${a.route.id}:${Math.min(100, Math.round(a.t * 100) + 10)}%`,
+          stopReason: a.stopReason,
+          waitSec: Number(a.waitTimeSec.toFixed(1)),
+          pos: new THREE.Vector3(snapshots[i].x, snapshots[i].y + 3.2, snapshots[i].z),
+        });
+      }
+      flyoverDebugBridge.items = nextDbg;
+      tStore.setFlyoverStats({
+        count: flyCount,
+        cap: 12,
+        avgSpeedKmh: flyCount > 0 ? Math.round((flySpeedSum / flyCount) * 3.6) : 0,
+        stoppedCount: flyStopped,
+        respawnCount: flyoverDebugBridge.respawnCount,
+      });
+
       tStore.publishTelemetry({
         totalActiveVehicles: agents.length,
         averageSpeedKmh: avgSpeedKmh,
@@ -714,6 +823,17 @@ export const TrafficManager: React.FC = () => {
               lightRefs.current[i] = r;
             }}
           />
+          {flyoverDebug && a.route.id.startsWith('skyway-') && (
+            <Html position={[0, 3.3, 0]} center occlude={false}>
+              <div className={`pointer-events-none whitespace-nowrap px-1.5 py-0.5 rounded bg-slate-950/90 border text-[8px] font-mono leading-tight ${
+                a.stopReason !== 'OK' && a.speed < 1
+                  ? 'border-red-500 text-red-200'
+                  : 'border-sky-400/70 text-sky-200'
+              }`}>
+                {a.id.split('-').pop()} · {Math.round(a.speed * 3.6)}km/h · {a.route.id.replace('skyway-', '')} · t:{Math.round(a.t * 100)}% · {a.stopReason} ({a.waitTimeSec.toFixed(0)}s)
+              </div>
+            </Html>
+          )}
         </group>
       ))}
     </group>

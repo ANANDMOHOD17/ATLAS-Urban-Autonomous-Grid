@@ -12,6 +12,7 @@ import { CameraPresetBar } from './CameraPresetBar';
 import { ZoneTelemetryPanel } from './ZoneTelemetryPanel';
 import { TrafficSignalsPanel } from './TrafficSignalsPanel';
 import { SelectedPlaceCard } from './SelectedPlaceCard';
+import { AccidentHUD } from './AccidentHUD';
 import { CenterDrawers } from './CenterDrawers';
 import { GuidedTourCard } from './GuidedTourCard';
 import { CameraManagementPanel } from '../cameras/CameraManagementPanel';
@@ -246,6 +247,7 @@ export const AtlasLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           {!tourActive && <ZoneTelemetryPanel />}
           {!tourActive && <TrafficSignalsPanel />}
           {!tourActive && <SelectedPlaceCard />}
+          {!tourActive && <AccidentHUD />}
           {!tourActive && <CenterDrawers />}
           <GuidedTourCard />
           <CameraManagementPanel />
@@ -265,15 +267,11 @@ export const AtlasLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           </Suspense>
           <CameraAuthDialog />
 
-          {/* Bottom-Center Active Tracking Status Pill (Conditional) */}
-          {(ambActive || accActive) && !tourActive && (
+          {/* Bottom-Center Active Ambulance Tracking Status Pill (Accident uses AccidentHUD!) */}
+          {ambActive && !accActive && !tourActive && (
             <div className="pointer-events-none fixed bottom-5 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full bg-slate-950/78 backdrop-blur-md border border-white/20 text-white text-[11px] font-medium flex items-center gap-2 shadow-lg whitespace-nowrap">
               <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-              <span>
-                {ambActive
-                  ? 'Tracking Emergency Ambulance • Drag to Free Camera'
-                  : 'Tracking Accident & Rescue Sequence • Drag to Free Camera'}
-              </span>
+              <span>Tracking Emergency Ambulance • Drag to Free Camera</span>
             </div>
           )}
 

@@ -34,7 +34,7 @@ export const SelectedPlaceCard: React.FC = () => {
   const cityTimeHours = useEnvironmentStore((s) => s.cityTimeHours);
   const isDay = computeDayNightState(cityTimeHours).isDay;
 
-  if (!selected) return null;
+  if (!selected || accActive) return null;
 
   const [sx, , sz] = selected.position;
   const sorted = (Object.keys(JUNCTION_COORDS) as JunctionId[])

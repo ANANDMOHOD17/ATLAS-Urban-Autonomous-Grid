@@ -17,6 +17,7 @@ import { useEnvironmentStore } from '../../store/environmentStore';
 import { useTrafficStore } from '../../store/trafficStore';
 import { useEventStore } from '../../store/eventStore';
 import { computeDayNightState } from '../../environment/dayNight/dayNightCycle';
+import { ZONE_DEFAULT_LOCATIONS } from '../../sim/accident/roadGraph';
 import { CCTVCard } from './CCTVCard';
 
 /**
@@ -37,9 +38,7 @@ export const ZoneTelemetryPanel: React.FC<{ mobileDrawer?: boolean }> = ({ mobil
   const cityTimeHours = useEnvironmentStore((s) => s.cityTimeHours);
   const isDay = computeDayNightState(cityTimeHours).isDay;
 
-  const junctions = useTrafficStore((s) => s.junctions);
   const zones = useTrafficStore((s) => s.zones);
-  const avgSpeed = useTrafficStore((s) => s.averageSpeedKmh);
 
   const amb = useEventStore((s) => s.ambulance);
   const dispatchAmbulance = useEventStore((s) => s.dispatchAmbulance);
@@ -47,21 +46,19 @@ export const ZoneTelemetryPanel: React.FC<{ mobileDrawer?: boolean }> = ({ mobil
   const accident = useEventStore((s) => s.accident);
   const triggerAccident = useEventStore((s) => s.triggerAccident);
   const clearAccident = useEventStore((s) => s.clearAccident);
+  const setCustomAccidentLocation = useEventStore((s) => s.setCustomAccidentLocation);
   const gridSurges = useEventStore((s) => s.gridSurges);
   const toggleGridSurge = useEventStore((s) => s.toggleGridSurge);
 
   const meta = ATLAS_ZONES[selectedZone];
-  const j = junctions[meta.junctionId];
   const zStat = zones.find((z) => z.zoneId === meta.junctionId);
-  const jQueue = (j?.queueNS ?? 0) + (j?.queueEW ?? 0);
-  const zoneVeh = zStat?.activeCount ?? jQueue;
-  const densityPct = Math.min(98, Math.max(zoneVeh > 0 ? 8 : 0, Math.round((zoneVeh / 18) * 100)));
+  const targetAccidentLoc = accident.customLocation ?? ZONE_DEFAULT_LOCATIONS[selectedZone];
+  const zoneVeh = zStat?.activeCount ?? 0;
+  const densityPct = zoneVeh > 0 ? Math.min(100, Math.round((zoneVeh / 18) * 100)) : 0;
   const speedDisplay =
     zStat && zStat.activeCount > 0 && typeof zStat.avgSpeedKmh === 'number'
-      ? Math.min(65, Math.max(0, Math.round(zStat.avgSpeedKmh)))
-      : avgSpeed > 0
-        ? Math.min(65, Math.max(0, Math.round(avgSpeed)))
-        : 0;
+      ? Math.max(0, Math.round(zStat.avgSpeedKmh))
+      : 0;
   const savedKwh = (meta.baseSavedKwh + (isDay ? 0 : 1.5)).toFixed(1);
   const surgeActive = gridSurges[selectedZone];
   const gridLoadKw = surgeActive
@@ -123,7 +120,10 @@ export const ZoneTelemetryPanel: React.FC<{ mobileDrawer?: boolean }> = ({ mobil
             return (
               <button
                 key={z}
-                onClick={() => setSelectedZone(z)}
+                onClick={() => {
+                  setSelectedZone(z);
+                  if (!accident.active) setCustomAccidentLocation(null);
+                }}
                 className={`flex-1 py-1 rounded-full text-[11px] font-semibold relative transition ${
                   active ? 'bg-[#2563eb] text-white shadow-sm' : 'opacity-80 hover:opacity-100'
                 }`}
@@ -278,32 +278,56 @@ export const ZoneTelemetryPanel: React.FC<{ mobileDrawer?: boolean }> = ({ mobil
                 </button>
               )}
 
-              {/* Button 2: Simulate Car Accident */}
-              {!accident.active ? (
-                <button
-                  onClick={() => triggerAccident(meta.junctionId)}
-                  className={`w-full h-9 px-3 rounded-full border flex items-center justify-between text-[11px] font-semibold transition ${
-                    isDay
+              {/* Button 2: Simulate Car Accident (with pre-start location preview!) */}
+              <div className={`rounded-xl px-2.5 py-1.5 text-[9.5px] font-mono border ${
+                isDay ? 'bg-white/40 border-slate-900/12 text-slate-800' : 'bg-white/5 border-white/12 text-slate-200'
+              }`}>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="uppercase opacity-65 text-[8.5px]">Crash Target</span>
+                  {accident.customLocation && !accident.active && (
+                    <button
+                      type="button"
+                      onClick={() => setCustomAccidentLocation(null)}
+                      className="text-[#2563eb] hover:underline font-bold text-[8.5px]"
+                    >
+                      Use Zone {selectedZone}
+                    </button>
+                  )}
+                </div>
+                <div className="font-bold truncate mt-0.5">{targetAccidentLoc.label}</div>
+                {!accident.active && (
+                  <div className="opacity-60 text-[8.5px]">Click any road to change site</div>
+                )}
+              </div>
+
+              <button
+                onClick={() => triggerAccident(targetAccidentLoc, selectedZone)}
+                disabled={accident.active}
+                className={`w-full h-9 px-3 rounded-full border flex items-center justify-between text-[11px] font-semibold transition ${
+                  accident.active
+                    ? 'opacity-50 cursor-not-allowed border-current/15'
+                    : isDay
                       ? 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-600/30 text-slate-900'
                       : 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/35 text-amber-100'
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                    Simulate Car Accident
-                  </span>
-                  <span className="font-mono text-[9px] tracking-wider uppercase text-amber-700 dark:text-amber-300 font-bold">
-                    WRONG-WAY
-                  </span>
-                </button>
-              ) : (
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  {accident.active ? 'Accident In Progress' : 'Simulate Car Accident'}
+                </span>
+                <span className="font-mono text-[9px] tracking-wider uppercase text-amber-700 dark:text-amber-300 font-bold">
+                  {accident.active ? 'LOCKED' : `ZONE ${targetAccidentLoc.zone}`}
+                </span>
+              </button>
+
+              {accident.active && (
                 <div className="flex items-center gap-1.5">
                   <button
                     onClick={clearAccident}
                     className="flex-1 h-9 px-3 rounded-full bg-amber-600 hover:bg-amber-700 text-white flex items-center justify-between text-[11px] font-semibold transition"
                   >
                     <span>Clear Accident</span>
-                    <span className="font-mono text-[8.5px] uppercase">REOPEN LANE</span>
+                    <span className="font-mono text-[8.5px] uppercase">RESET ALL</span>
                   </button>
                   <button
                     onClick={clearAccident}

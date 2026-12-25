@@ -468,55 +468,11 @@ export function getCityLaneRoutes(): LaneRoute[] {
     stops: [],
   };
 
-  // Bidirectional Elevated Flyover Y-Junction Routes (Left-Hand India Traffic!)
-  // South branch left lane northbound (-Z) = x = -1.65; left lane southbound (+Z) = x = +1.65
-  const skywayWtoS = buildRoute(
-    'skyway-w-to-s',
-    'Flyover West-to-South Ramp',
-    [
-      [-196, 0.2, -2.0],
-      [-142, 4.18, -2.0],
-      [-86, 9.98, -2.0],
-      [-24, 13.48, -2.0],
-      [-10.5, 13.78, 1.8],
-      [-3.0, 13.52, 9.5],
-      [1.65, 12.6, 18.5],
-      [1.65, 10.18, 38],
-      [1.65, 7.68, 58],
-      [1.65, 4.28, 82],
-      [1.65, 1.33, 102],
-      [1.65, 0.2, 116],
-    ],
-    false,
-    true,
-    0.35
-  );
-
-  const skywayStoE = buildRoute(
-    'skyway-s-to-e',
-    'Flyover South-to-East Ramp',
-    [
-      [-1.65, 0.2, 116],
-      [-1.65, 1.33, 102],
-      [-1.65, 4.28, 82],
-      [-1.65, 7.68, 58],
-      [-1.65, 10.18, 38],
-      [-1.65, 12.6, 18.5],
-      [2.8, 13.52, 9.5],
-      [10.5, 13.78, 1.8],
-      [24, 13.48, -2.0],
-      [86, 9.98, -2.0],
-      [142, 4.18, -2.0],
-      [196, 0.2, -2.0],
-    ],
-    false,
-    true,
-    0.35
-  );
-
+  // Legal Left-Hand India Traffic (LHT) Elevated Flyover Y-Junction Routes:
+  // ONLY south-side (+Z) ramps connect to Westbound deck — ZERO cutting across the raised center median!
   const skywayEtoS = buildRoute(
     'skyway-e-to-s',
-    'Flyover East-to-South Ramp',
+    'Flyover East-to-South Exit Ramp',
     [
       [196, 0.2, 2.0],
       [142, 4.18, 2.0],
@@ -538,7 +494,7 @@ export function getCityLaneRoutes(): LaneRoute[] {
 
   const skywayStoW = buildRoute(
     'skyway-s-to-w',
-    'Flyover South-to-West Ramp',
+    'Flyover South-to-West Entry Ramp',
     [
       [-1.65, 0.2, 116],
       [-1.65, 1.33, 102],
@@ -693,8 +649,6 @@ export function getCityLaneRoutes(): LaneRoute[] {
     skywayEBOuter,
     skywayWB,
     skywayWBOuter,
-    skywayWtoS,
-    skywayStoE,
     skywayEtoS,
     skywayStoW,
     loopCW,

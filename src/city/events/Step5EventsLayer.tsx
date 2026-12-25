@@ -9,6 +9,7 @@ import { useEnvironmentStore } from '../../store/environmentStore';
 import { useTrafficStore } from '../../store/trafficStore';
 import { ProceduralVehicleModel } from '../traffic/VehicleModels';
 import { getSharedMaterials } from '../materials';
+import { AccidentSimulation } from './AccidentSimulation';
 
 // Shared live world position written every frame for Follow Ambulance camera mode
 export const ambulanceWorldPos = new THREE.Vector3(-96, 0.2, 44);
@@ -59,14 +60,12 @@ const ZONE_CENTERS: Record<ZoneKey, [number, number]> = {
 export const Step5EventsLayer: React.FC = () => {
   const shared = useMemo(() => getSharedMaterials(), []);
   const ambulance = useEventStore((s) => s.ambulance);
-  const accident = useEventStore((s) => s.accident);
   const gridSurges = useEventStore((s) => s.gridSurges);
   const roadworks = useEventStore((s) => s.roadworks);
   const layers = useEventStore((s) => s.advancedLayers);
   const highlightedDistrict = useEventStore((s) => s.highlightedDistrict);
 
   const ambMeshRef = useRef<THREE.Group>(null);
-  const smokeGroupRef = useRef<THREE.Group>(null);
   const beaconMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const surgeMatRefs = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
   const lastEtaPushRef = useRef(0);
@@ -137,20 +136,7 @@ export const Step5EventsLayer: React.FC = () => {
       }
     }
 
-    // 2. Subtle rising smoke plume at active controlled accident
-    if (smokeGroupRef.current && eStore.accident.active) {
-      smokeGroupRef.current.children.forEach((child, i) => {
-        const phase = (realT * 0.48 + i * 0.19) % 1;
-        child.position.y = 1.6 + phase * 10.5;
-        child.position.x = Math.sin(realT * 1.4 + i) * (0.4 + phase * 1.2);
-        const s = 0.65 + phase * 2.1;
-        child.scale.setScalar(s);
-        const mat = (child as THREE.Mesh).material as THREE.MeshBasicMaterial;
-        mat.opacity = (1 - phase) * 0.34;
-      });
-    }
-
-    // 3. Flashing yellow warning beacons on roadwork barriers
+    // 2. Flashing yellow warning beacons on roadwork barriers
     if (beaconMatRef.current) {
       beaconMatRef.current.emissiveIntensity = Math.sin(realT * 6.5) > 0 ? 3.2 : 0.3;
     }
@@ -168,7 +154,6 @@ export const Step5EventsLayer: React.FC = () => {
     });
   });
 
-  const accCoord = JUNCTION_COORDS[accident.junctionId];
   const anySurgeActive = Object.values(gridSurges).some(Boolean);
 
   return (
@@ -200,44 +185,9 @@ export const Step5EventsLayer: React.FC = () => {
       )}
 
       {/* ================================================================ */}
-      {/* 2. CONTROLLED ACCIDENT SIMULATION & SMOKE PLUME                  */}
+      {/* 2. DYNAMIC ROAD-FOLLOWING ACCIDENT & MULTI-AGENCY RESCUE         */}
       {/* ================================================================ */}
-      {accident.active && (
-        <group position={[accCoord.x + 16, ELEV.asphalt + 0.08, accCoord.z + 3.2]}>
-          {/* Blocked-lane red overlay */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-            <planeGeometry args={[16, 5.2]} />
-            <meshBasicMaterial color="#F15B64" transparent opacity={0.34} />
-          </mesh>
-          {/* Stopped angled vehicles with hazard state */}
-          <group position={[-1.4, 0, 0.2]} rotation={[0, 0.35, 0]}>
-            <ProceduralVehicleModel category="sedan" color="#e11d48" />
-          </group>
-          <group position={[2.6, 0, -0.4]} rotation={[0, -0.55, 0]}>
-            <ProceduralVehicleModel category="suv" color="#94a3b8" />
-          </group>
-          {/* Warning Ring */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.4, 0.06, 0]}>
-            <ringGeometry args={[4.4, 5.2, 24]} />
-            <meshBasicMaterial color="#F15B64" transparent opacity={0.75} />
-          </mesh>
-          {/* Animated Smoke Plume */}
-          <group ref={smokeGroupRef}>
-            {Array.from({ length: 6 }).map((_, i) => (
-              <mesh key={`sm-${i}`}>
-                <sphereGeometry args={[1.1, 8, 8]} />
-                <meshBasicMaterial color="#64748b" transparent opacity={0.25} depthWrite={false} />
-              </mesh>
-            ))}
-          </group>
-          {/* Safety Cones framing blockage */}
-          {[-6.5, -4.5, 5.2, 7.0].map((cx, i) => (
-            <mesh key={`ac-${i}`} position={[cx, 0.5, 2.2]} material={shared.orangeCone}>
-              <coneGeometry args={[0.32, 0.95, 8]} />
-            </mesh>
-          ))}
-        </group>
-      )}
+      <AccidentSimulation />
 
       {/* ================================================================ */}
       {/* 3. DEPLOYABLE ROADWORK CREWS (Zone A, Zone B, Zone C)            */}

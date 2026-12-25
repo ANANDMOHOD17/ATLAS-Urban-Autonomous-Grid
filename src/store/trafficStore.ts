@@ -18,6 +18,14 @@ export interface TrafficState {
   signalMode: SignalMode;
   fixedGreenDuration: number; // 15..60 seconds
   showTrafficOverlay: boolean;
+  flyoverDebug: boolean;
+  flyoverStats: {
+    count: number;
+    cap: number;
+    avgSpeedKmh: number;
+    stoppedCount: number;
+    respawnCount: number;
+  };
   manualForceRequest: { junctionId: JunctionId; axis: SignalAxis; seq: number } | null;
   emergencyDispatch: { category: EmergencyCategory; seq: number } | null;
   activeEmergencyLabel: string | null;
@@ -41,6 +49,14 @@ export interface TrafficState {
   setSignalMode: (mode: SignalMode) => void;
   setFixedGreenDuration: (sec: number) => void;
   toggleTrafficOverlay: () => void;
+  toggleFlyoverDebug: () => void;
+  setFlyoverStats: (stats: {
+    count: number;
+    cap: number;
+    avgSpeedKmh: number;
+    stoppedCount: number;
+    respawnCount: number;
+  }) => void;
   requestForceGreen: (junctionId: JunctionId, axis: SignalAxis) => void;
   clearForceRequest: () => void;
   activateEmergency: (category: EmergencyCategory) => void;
@@ -100,6 +116,8 @@ export const useTrafficStore = create<TrafficState>((set) => ({
   signalMode: 'adaptive',
   fixedGreenDuration: 22,
   showTrafficOverlay: true,
+  flyoverDebug: false,
+  flyoverStats: { count: 0, cap: 12, avgSpeedKmh: 0, stoppedCount: 0, respawnCount: 0 },
   manualForceRequest: null,
   emergencyDispatch: null,
   activeEmergencyLabel: null,
@@ -136,6 +154,8 @@ export const useTrafficStore = create<TrafficState>((set) => ({
   setSignalMode: (mode) => set({ signalMode: mode }),
   setFixedGreenDuration: (sec) => set({ fixedGreenDuration: Math.max(15, Math.min(60, Math.round(sec))) }),
   toggleTrafficOverlay: () => set((s) => ({ showTrafficOverlay: !s.showTrafficOverlay })),
+  toggleFlyoverDebug: () => set((s) => ({ flyoverDebug: !s.flyoverDebug })),
+  setFlyoverStats: (flyoverStats) => set({ flyoverStats }),
   requestForceGreen: (junctionId, axis) =>
     set((s) => ({
       manualForceRequest: {

@@ -6,6 +6,8 @@ import { getSharedMaterials } from '../materials';
 import { createSignTexture, getLightPoolTexture } from '../textures';
 import { useEnvironmentStore } from '../../store/environmentStore';
 import { computeDayNightState } from '../../environment/dayNight/dayNightCycle';
+import { useEventStore } from '../../store/eventStore';
+import { snapWorldClickToRoad } from '../../sim/accident/roadGraph';
 
 // Shared single-source-of-truth bus stop coordinates (strictly inside raised sidewalks, clear of trees & zebra crossings)
 export const BUS_STOP_SHELTERS: { x: number; z: number; rotY: number }[] = [
@@ -327,6 +329,23 @@ export const RoadNetwork: React.FC = () => {
   // Bus stop shelters positioned cleanly inside raised sidewalks, facing the street
   const busStops = BUS_STOP_SHELTERS;
 
+  // Track pointer down coords so OrbitControls drags never accidentally select a road crash point
+  const downPtRef = useRef<{ x: number; y: number } | null>(null);
+  const handleRoadPointerDown = (e: { clientX: number; clientY: number }) => {
+    downPtRef.current = { x: e.clientX, y: e.clientY };
+  };
+  const handleRoadClick = (e: { stopPropagation: () => void; clientX: number; clientY: number; point: THREE.Vector3 }) => {
+    if (!downPtRef.current) return;
+    if (Math.hypot(e.clientX - downPtRef.current.x, e.clientY - downPtRef.current.y) > 6) return;
+    const eStore = useEventStore.getState();
+    if (eStore.accident.active) return;
+    const snapped = snapWorldClickToRoad(e.point.x, e.point.z);
+    if (snapped) {
+      e.stopPropagation();
+      eStore.setCustomAccidentLocation(snapped);
+    }
+  };
+
   return (
     <group name="road-network">
       {/* Main Core Asphalt Base Slab — exact shared textured #2F3B4C material matching flyovers & extensions! */}
@@ -336,6 +355,8 @@ export const RoadNetwork: React.FC = () => {
         geometry={coreSlabGeo}
         material={shared.asphaltDark}
         receiveShadow
+        onPointerDown={handleRoadPointerDown}
+        onClick={handleRoadClick}
       />
 
       {/* Road corridors extended STRICTLY outside core slab bounds ([-226.5, 226.5] × [-180.25, 204.25] — zero Z-fighting!) */}

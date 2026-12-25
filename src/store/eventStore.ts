@@ -1,6 +1,32 @@
 import { create } from 'zustand';
 import { JunctionId } from '../sim/traffic/TrafficTypes';
 import { ZoneKey } from './atlasStore';
+import { AccidentLocation, ZONE_DEFAULT_LOCATIONS } from '../sim/accident/roadGraph';
+import { accidentBridge } from '../sim/accident/accidentBridge';
+import { audioEngine } from '../audio/ProceduralAudioEngine';
+
+export type AccidentPhase =
+  | 'idle'
+  | 'approaching'
+  | 'impact'
+  | 'burning'
+  | 'dispatched'
+  | 'extinguishing'
+  | 'rescuing'
+  | 'transporting'
+  | 'unloading'
+  | 'towing'
+  | 'cleared';
+
+export type CollisionType = 'head-on' | 'side-impact';
+
+export type AccidentStageKey =
+  | 'crash'
+  | 'dispatched'
+  | 'fireOut'
+  | 'patientsRescued'
+  | 'atHospital'
+  | 'roadCleared';
 
 export type EventType = 'ambulance' | 'accident' | 'grid-surge' | 'roadwork' | 'scenario';
 export type EventSeverity = 'low' | 'medium' | 'high' | 'critical';
@@ -62,8 +88,19 @@ export interface AmbulanceState {
 
 export interface AccidentState {
   active: boolean;
+  phase: AccidentPhase;
+  collisionType: CollisionType;
   junctionId: JunctionId;
+  zone: ZoneKey;
+  location: AccidentLocation;
+  customLocation: AccidentLocation | null;
   blockedLaneLabel: string;
+  startedAt: string;
+  statusText: string;
+  followCamera: boolean;
+  sirenMuted: boolean;
+  runCount: number;
+  stages: Record<AccidentStageKey, boolean>;
 }
 
 export interface RoadworkCardState {
@@ -103,7 +140,12 @@ interface EventStoreState {
   cancelAmbulance: () => void;
   toggleFollowAmbulance: () => void;
 
-  triggerAccident: (junctionId: JunctionId) => void;
+  setCustomAccidentLocation: (loc: AccidentLocation | null) => void;
+  triggerAccident: (location?: AccidentLocation, preferredZone?: ZoneKey) => void;
+  setAccidentPhase: (phase: AccidentPhase, statusText: string, stageUpdates?: Partial<Record<AccidentStageKey, boolean>>) => void;
+  toggleAccidentFollowCamera: () => void;
+  setAccidentFollowCamera: (follow: boolean) => void;
+  toggleAccidentSirenMute: () => void;
   clearAccident: () => void;
 
   toggleGridSurge: (zone: ZoneKey) => void;
@@ -195,8 +237,26 @@ export const useEventStore = create<EventStoreState>((set, get) => ({
   },
   accident: {
     active: false,
-    junctionId: 'J3',
-    blockedLaneLabel: 'J3 Eastbound Approach',
+    phase: 'idle',
+    collisionType: 'side-impact',
+    junctionId: 'J2',
+    zone: 'B',
+    location: ZONE_DEFAULT_LOCATIONS.B,
+    customLocation: null,
+    blockedLaneLabel: 'No active accident',
+    startedAt: '',
+    statusText: 'Ready',
+    followCamera: true,
+    sirenMuted: false,
+    runCount: 0,
+    stages: {
+      crash: false,
+      dispatched: false,
+      fireOut: false,
+      patientsRescued: false,
+      atHospital: false,
+      roadCleared: false,
+    },
   },
   gridSurges: { A: false, B: false, C: false, D: false },
   roadworks: DEFAULT_ROADWORKS,
@@ -322,30 +382,129 @@ export const useEventStore = create<EventStoreState>((set, get) => ({
       ambulance: { ...s.ambulance, followCamera: s.ambulance.active ? !s.ambulance.followCamera : false },
     })),
 
-  triggerAccident: (junctionId) => {
-    const label = `${junctionId} Approach Lane`;
-    set({ accident: { active: true, junctionId, blockedLaneLabel: label } });
+  setCustomAccidentLocation: (loc) =>
+    set((s) => ({
+      accident: {
+        ...s.accident,
+        customLocation: loc,
+      },
+    })),
+
+  triggerAccident: (location, preferredZone) => {
+    const cur = get().accident;
+    if (cur.active) return; // Strictly one accident at a time!
+
+    const resolvedLoc =
+      location ??
+      cur.customLocation ??
+      ZONE_DEFAULT_LOCATIONS[preferredZone ?? cur.zone] ??
+      ZONE_DEFAULT_LOCATIONS.B;
+
+    const nextRun = cur.runCount + 1;
+    // Alternate collision geometry every run (head-on <-> side-impact)
+    const collisionType: CollisionType = nextRun % 2 === 1 ? 'side-impact' : 'head-on';
+    const stamp = nowStamp();
+
+    set({
+      accident: {
+        ...cur,
+        active: true,
+        phase: 'approaching',
+        collisionType,
+        junctionId: resolvedLoc.junctionId,
+        zone: resolvedLoc.zone,
+        location: resolvedLoc,
+        blockedLaneLabel: resolvedLoc.label,
+        startedAt: stamp,
+        statusText: `Vehicles approaching ${resolvedLoc.label} (${collisionType === 'head-on' ? 'Head-On' : 'Side Impact'})`,
+        followCamera: true,
+        runCount: nextRun,
+        stages: {
+          crash: false,
+          dispatched: false,
+          fireOut: false,
+          patientsRescued: false,
+          atHospital: false,
+          roadCleared: false,
+        },
+      },
+    });
     get().logEvent(
       'accident',
-      junctionId,
-      label,
+      `Zone ${resolvedLoc.zone}`,
+      resolvedLoc.label,
       'critical',
-      `Controlled simulated collision near ${junctionId}; lane blocked with smoke & hazard lights.`,
-      'Traffic detour warning issued; emergency response units alerted.'
+      `Simulated ${collisionType} collision initiated at ${resolvedLoc.label} (${stamp}).`,
+      'Traffic hold queued; Fire Brigade & Ambulance standing by.'
     );
   },
 
+  setAccidentPhase: (phase, statusText, stageUpdates) =>
+    set((s) => ({
+      accident: {
+        ...s.accident,
+        phase,
+        statusText,
+        stages: stageUpdates ? { ...s.accident.stages, ...stageUpdates } : s.accident.stages,
+      },
+    })),
+
+  toggleAccidentFollowCamera: () =>
+    set((s) => ({
+      accident: { ...s.accident, followCamera: !s.accident.followCamera },
+    })),
+
+  setAccidentFollowCamera: (follow) =>
+    set((s) => ({
+      accident: s.accident.followCamera === follow ? s.accident : { ...s.accident, followCamera: follow },
+    })),
+
+  toggleAccidentSirenMute: () =>
+    set((s) => {
+      const nextMuted = !s.accident.sirenMuted;
+      if (nextMuted) {
+        audioEngine.stopEmergencySiren();
+      } else if (
+        s.accident.active &&
+        (s.accident.phase === 'impact' ||
+          s.accident.phase === 'burning' ||
+          s.accident.phase === 'dispatched' ||
+          s.accident.phase === 'transporting')
+      ) {
+        audioEngine.startEmergencySiren(false);
+      }
+      return { accident: { ...s.accident, sirenMuted: nextMuted } };
+    }),
+
   clearAccident: () => {
     const { accident } = get();
+    audioEngine.stopEmergencySiren();
+    accidentBridge.reset();
     if (!accident.active) return;
-    set({ accident: { ...accident, active: false } });
+    set({
+      accident: {
+        ...accident,
+        active: false,
+        phase: 'idle',
+        statusText: 'Road cleared · Normal traffic restored',
+        followCamera: false,
+        stages: {
+          crash: false,
+          dispatched: false,
+          fireOut: false,
+          patientsRescued: false,
+          atHospital: false,
+          roadCleared: false,
+        },
+      },
+    });
     get().logEvent(
       'accident',
-      accident.junctionId,
+      `Zone ${accident.zone}`,
       accident.blockedLaneLabel,
       'low',
-      `Simulated accident cleared at ${accident.junctionId}.`,
-      'Blocked lane reopened; smoke and warning markers removed.',
+      `Simulated accident cleared at ${accident.blockedLaneLabel}.`,
+      'Wrecks removed, siren stopped, signals & traffic restored.',
       'completed'
     );
   },
@@ -433,7 +592,21 @@ export const useEventStore = create<EventStoreState>((set, get) => ({
         statusText: 'Standby',
         priorityJunctions: [],
       },
-      accident: { ...s.accident, active: false },
+      accident: {
+        ...s.accident,
+        active: false,
+        phase: 'idle',
+        followCamera: false,
+        statusText: 'Ready',
+        stages: {
+          crash: false,
+          dispatched: false,
+          fireOut: false,
+          patientsRescued: false,
+          atHospital: false,
+          roadCleared: false,
+        },
+      },
       gridSurges: { A: false, B: false, C: false, D: false },
       roadworks: {
         A: { ...s.roadworks.A, active: false },

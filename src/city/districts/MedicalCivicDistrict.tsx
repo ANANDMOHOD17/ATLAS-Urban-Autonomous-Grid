@@ -338,7 +338,7 @@ export const MedicalCivicDistrict: React.FC = () => {
           />
         </mesh>
       </group>
-      {/* Fire Station 01 */}
+      {/* Fire Station 01 — Connected directly to Station Blvd (z = 128) via paved driveway apron */}
       <group position={[b03.maxX - 12, ELEV.sidewalk, b03.maxZ - 14]}>
         <mesh position={[0, 4.6, 0]} castShadow receiveShadow>
           <boxGeometry args={[16, 9.2, 13]} />
@@ -358,6 +358,27 @@ export const MedicalCivicDistrict: React.FC = () => {
             <boxGeometry args={[3.3, 4.6, 0.14]} />
             <meshStandardMaterial color="#591816" emissive="#dc2626" emissiveIntensity={0.05} roughness={0.55} />
           </mesh>
+        ))}
+        {/* Paved Driveway Apron connecting bays (z=112) straight across curb to Station Blvd (z=128) */}
+        <mesh position={[0, -ELEV.sidewalk + ELEV.asphalt + 0.05, 11.4]} material={shared.asphaltDark} receiveShadow>
+          <boxGeometry args={[14.2, 0.08, 11.2]} />
+        </mesh>
+        {/* Red/Yellow Emergency Exit Bay Lane Lines */}
+        {[-6.2, -2.2, 2.2, 6.2].map((lx, idx) => (
+          <mesh key={`fline-${idx}`} position={[lx, -ELEV.sidewalk + ELEV.roadMarking + 0.04, 11.4]} material={idx === 0 || idx === 3 ? shared.markingRed : shared.markingYellow}>
+            <boxGeometry args={[0.26, 0.02, 10.6]} />
+          </mesh>
+        ))}
+        {/* Flashing Exit Warning Bollards at Curb Gate */}
+        {[-6.8, 6.8].map((bx, idx) => (
+          <group key={`fbol-${idx}`} position={[bx, -ELEV.sidewalk + ELEV.sidewalk, 14.8]}>
+            <mesh position={[0, 0.65, 0]} material={shared.steelDark}>
+              <cylinderGeometry args={[0.14, 0.18, 1.3, 8]} />
+            </mesh>
+            <mesh position={[0, 1.4, 0]} material={shared.redGlow}>
+              <sphereGeometry args={[0.2, 8, 8]} />
+            </mesh>
+          </group>
         ))}
         {/* Hose Drying Tower with slate cap */}
         <mesh position={[6.2, 10.5, -4]} castShadow receiveShadow>

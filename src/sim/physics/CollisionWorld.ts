@@ -191,11 +191,13 @@ export function computeCrossRouteClearance(
   let leadSpeed = self.speed;
   let mustYield = false;
 
+  const isElevatedSelf = self.y > 2.5 || self.routeId.startsWith('skyway-') || self.routeId.startsWith('loop-');
+
   for (let j = 0; j < all.length; j++) {
     const other = all[j];
     if (other.index === self.index) continue;
-    // Separate ground level vs elevated flyover/loop decks cleanly
-    if (Math.abs(other.y - self.y) > 2.8) continue;
+    // Strict elevation separation: ground traffic NEVER blocks flyover/loop traffic and vice versa!
+    if (Math.abs(other.y - self.y) > (isElevatedSelf ? 2.2 : 2.8)) continue;
 
     const dx = other.x - self.x;
     const dz = other.z - self.z;
@@ -207,27 +209,36 @@ export function computeCrossRouteClearance(
     const fwd = dx * self.fx + dz * self.fz;
     if (fwd <= 0.2) continue; // behind or directly alongside already passed
 
-    const lat = Math.abs(-dx * self.fz + dz * self.fx);
     const sameDir = self.fx * other.fx + self.fz * other.fz;
 
-    // Tighter lateral band when driving parallel; wider cone when crossing perpendicular paths
+    // Elevated divided highways: IGNORE opposing traffic across the concrete median!
+    if (isElevatedSelf && sameDir < -0.15) continue;
+
+    const lat = Math.abs(-dx * self.fz + dz * self.fx);
+
+    // Tighter lateral lane band on elevated parallel lanes (2.9m lane spacing must NOT cross-block!)
     const latBand =
-      sameDir > 0.55
-        ? self.width * 0.5 + other.width * 0.5 + 0.35
-        : self.width * 0.5 + other.length * 0.45 + 0.85;
+      sameDir > 0.35
+        ? self.width * 0.5 + other.width * 0.5 + (isElevatedSelf ? 0.16 : 0.35)
+        : isElevatedSelf
+          ? self.width * 0.5 + other.width * 0.5 + 0.55
+          : self.width * 0.5 + other.length * 0.45 + 0.85;
 
     if (lat > latBand) continue;
 
     const longitudinalHalfSum =
-      sameDir > 0.55
+      sameDir > 0.35
         ? self.length * 0.5 + other.length * 0.5
         : self.length * 0.5 + other.width * 0.55;
 
     const gap = fwd - longitudinalHalfSum;
 
-    // Crossing-path deadlock breaker: NEVER ghost physically through a solid car!
+    // Elevated crossing/merging vehicles are coordinated cleanly by TrafficManager's stateless yield!
+    if (isElevatedSelf && sameDir <= 0.35) continue;
+
+    // Ground crossing-path deadlock breaker: NEVER ghost physically through a solid car!
     // Emergency vehicles get signal preemption; physically they still yield to an occupied box.
-    if (sameDir <= 0.55 && gap < minGap + 5.5) {
+    if (!isElevatedSelf && sameDir <= 0.55 && gap < minGap + 5.5) {
       const centerDist = Math.hypot(other.x - self.x, other.z - self.z);
       const physOverlapRisk = centerDist < self.length * 0.65 + other.length * 0.65 + 0.8;
       const otherHasRightOfWay = other.speed > 0.8 || other.isEmergency || other.index < self.index;
