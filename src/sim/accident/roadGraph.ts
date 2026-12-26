@@ -6,7 +6,7 @@ import { ZoneKey } from '../../store/atlasStore';
 /**
  * Connected Metropolitan Road Graph & Dijkstra Pathfinding for Accident Simulation
  * - Exact 5×5 arterial road grid (X, Z ∈ {-128, -64, 0, 64, 128})
- * - Connected depot nodes for ATLAS General Hospital ER Bay & Fire Station 01
+ * - Connected depot node for ATLAS General Hospital ER Bay
  * - Strict India Left-Hand Traffic (LHT) lane offsets & smooth filleted corners
  * - Guarantees ZERO building clipping and continuous road-following motion!
  */
@@ -66,9 +66,6 @@ export const ZONE_DEFAULT_LOCATIONS: Record<ZoneKey, AccidentLocation> = {
 export const DEPOT_POSITIONS = {
   hospitalBay: { x: -96.75, z: 46.5 },
   hospitalGate: { x: -64, z: 46.5 },
-  fireStationBay: { x: -86.0, z: 112.5 },
-  fireStationGate: { x: -86.0, z: 128.0 },
-  towDepot: { x: 128.0, z: 128.0 },
 } as const;
 
 export function getNearestJunction(x: number, z: number): JunctionId {
@@ -206,12 +203,28 @@ function buildRoadGraph(extraPoints: { id: string; x: number; z: number }[]): Ma
     return node;
   };
 
-  // Fixed depot gate nodes strictly sitting on the road centerline
+  // Fixed Hospital gate node strictly sitting on the road centerline
   attachOnAxis('hospitalGate', DEPOT_POSITIONS.hospitalGate.x, DEPOT_POSITIONS.hospitalGate.z);
-  attachOnAxis('fireStationGate', DEPOT_POSITIONS.fireStationGate.x, DEPOT_POSITIONS.fireStationGate.z);
+
+  const findNodeAt = (x: number, z: number): string | null => {
+    for (const n of nodes.values()) {
+      if (Math.hypot(n.x - x, n.z - z) < 0.25) return n.id;
+    }
+    return null;
+  };
 
   for (const ep of extraPoints) {
-    attachOnAxis(ep.id, ep.x, ep.z);
+    const existing = findNodeAt(ep.x, ep.z);
+    if (existing) {
+      // Alias ep.id directly to the existing intersection node with zero-weight edge so we never split or bypass it!
+      ensureNode(ep.id, ep.x, ep.z);
+      const a = nodes.get(ep.id)!;
+      const b = nodes.get(existing)!;
+      a.edges.push({ to: existing, weight: 0 });
+      b.edges.push({ to: ep.id, weight: 0 });
+    } else {
+      attachOnAxis(ep.id, ep.x, ep.z);
+    }
   }
 
   // Connect sorted neighbors along every NS & EW corridor
@@ -232,12 +245,9 @@ function buildRoadGraph(extraPoints: { id: string; x: number; z: number }[]): Ma
     }
   });
 
-  // Connect Hospital ER Bay & Fire Station 01 aprons directly to their road gates
+  // Connect Hospital ER Bay directly to its road gate
   ensureNode('hospitalBay', DEPOT_POSITIONS.hospitalBay.x, DEPOT_POSITIONS.hospitalBay.z);
   connect('hospitalBay', 'hospitalGate');
-
-  ensureNode('fireStationBay', DEPOT_POSITIONS.fireStationBay.x, DEPOT_POSITIONS.fireStationBay.z);
-  connect('fireStationBay', 'fireStationGate');
 
   return nodes;
 }
@@ -395,8 +405,8 @@ function collectJunctionsOnPath(pts: { x: number; z: number }[]): JunctionId[] {
 }
 
 export function planRoadRoute(
-  fromKey: 'hospitalBay' | 'fireStationBay' | 'towDepot' | 'custom',
-  toKey: 'hospitalBay' | 'fireStationBay' | 'towDepot' | 'custom',
+  fromKey: 'hospitalBay' | 'custom',
+  toKey: 'hospitalBay' | 'custom',
   customTarget: { x: number; z: number },
   customStart?: { x: number; z: number },
   laneOffset = LHT_LANE_OFFSET,
@@ -405,9 +415,6 @@ export function planRoadRoute(
   const extras: { id: string; x: number; z: number }[] = [];
   if (fromKey === 'custom' && customStart) extras.push({ id: 'startCustom', x: customStart.x, z: customStart.z });
   if (toKey === 'custom') extras.push({ id: 'endCustom', x: customTarget.x, z: customTarget.z });
-  if (fromKey === 'towDepot' || toKey === 'towDepot') {
-    extras.push({ id: 'towDepot', x: DEPOT_POSITIONS.towDepot.x, z: DEPOT_POSITIONS.towDepot.z });
-  }
 
   const graph = buildRoadGraph(extras);
   const startId = fromKey === 'custom' ? 'startCustom' : fromKey;
@@ -435,7 +442,6 @@ export function buildCollisionApproachCurves(
   impactPos: THREE.Vector3;
   skidDirA: [number, number];
   skidDirB: [number, number];
-  fireStandPos: [number, number];
   ambStandPos: [number, number];
 } {
   const y = ELEV.asphalt + 0.08;
@@ -447,7 +453,6 @@ export function buildCollisionApproachCurves(
   let aEnd: [number, number];
   let bStart: [number, number];
   let bEnd: [number, number];
-  let fireStandPos: [number, number];
   let ambStandPos: [number, number];
 
   if (type === 'head-on') {
@@ -457,16 +462,14 @@ export function buildCollisionApproachCurves(
       aEnd = [cx - 0.5, cz + 1.9];
       bStart = [cx + LHT_LANE_OFFSET, cz - dist];
       bEnd = [cx + 0.4, cz - 1.9];
-      fireStandPos = [cx - 4.8, cz + 11.5];
-      ambStandPos = [cx + 4.8, cz - 11.5];
+      ambStandPos = [cx + 4.8, cz - 10.5];
     } else {
       // Eastbound vs Westbound drifting into shared collision lane
       aStart = [cx - dist, cz - LHT_LANE_OFFSET];
       aEnd = [cx - 1.9, cz - 0.4];
       bStart = [cx + dist, cz + LHT_LANE_OFFSET];
       bEnd = [cx + 1.9, cz + 0.5];
-      fireStandPos = [cx - 11.5, cz + 4.8];
-      ambStandPos = [cx + 11.5, cz - 4.8];
+      ambStandPos = [cx + 10.5, cz - 4.8];
     }
   } else {
     // Side impact (T-bone at intersection or cross-lane drift on straight road)
@@ -475,22 +478,19 @@ export function buildCollisionApproachCurves(
       aEnd = [cx - 1.4, cz - 0.6];
       bStart = [cx - LHT_LANE_OFFSET, cz + dist];
       bEnd = [cx + 0.6, cz + 1.6];
-      fireStandPos = [cx - 11.5, cz + 4.2];
-      ambStandPos = [cx + 11.5, cz - 4.2];
+      ambStandPos = [cx + 10.5, cz - 4.2];
     } else if (loc.roadAxis === 'ns') {
       aStart = [cx - LHT_LANE_OFFSET, cz + dist];
       aEnd = [cx - 0.6, cz + 1.2];
       bStart = [cx - 34, cz - LHT_LANE_OFFSET];
       bEnd = [cx + 1.2, cz - 0.9];
-      fireStandPos = [cx - 4.8, cz + 11.5];
-      ambStandPos = [cx + 4.8, cz - 11.5];
+      ambStandPos = [cx + 4.8, cz - 10.5];
     } else {
       aStart = [cx - dist, cz - LHT_LANE_OFFSET];
       aEnd = [cx - 1.2, cz - 0.6];
       bStart = [cx + LHT_LANE_OFFSET, cz - 34];
       bEnd = [cx + 0.9, cz + 1.2];
-      fireStandPos = [cx - 11.5, cz + 4.8];
-      ambStandPos = [cx + 11.5, cz - 4.8];
+      ambStandPos = [cx + 10.5, cz - 4.8];
     }
   }
 
@@ -559,7 +559,6 @@ export function buildCollisionApproachCurves(
     impactPos: new THREE.Vector3(cx, y, cz),
     skidDirA: [dAx / lA, dAz / lA],
     skidDirB: [dBx / lB, dBz / lB],
-    fireStandPos,
     ambStandPos,
   };
 }

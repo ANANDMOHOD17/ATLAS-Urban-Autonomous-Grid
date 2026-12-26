@@ -6,15 +6,15 @@ import { computeDayNightState } from '../../environment/dayNight/dayNightCycle';
 
 const TIMELINE_STEPS: { key: AccidentStageKey; label: string }[] = [
   { key: 'crash', label: 'Crash' },
-  { key: 'dispatched', label: 'Dispatched' },
-  { key: 'fireOut', label: 'Fire out' },
-  { key: 'patientsRescued', label: 'Patients rescued' },
+  { key: 'dispatched', label: 'Ambulance dispatched' },
+  { key: 'arrived', label: 'Arrived' },
+  { key: 'patientLoaded', label: 'Patient loaded' },
   { key: 'atHospital', label: 'At hospital' },
-  { key: 'roadCleared', label: 'Road cleared' },
+  { key: 'roadClear', label: 'Road clear' },
 ];
 
 /**
- * Live Multi-Agency Accident Alert & Timeline HUD
+ * Live Ambulance-Only Accident Alert & Timeline HUD
  * Shows alert details (Zone, Junction/Road point, Timestamp, Crash Type),
  * Siren Mute toggle, Follow / Free Camera toggle, Clear Accident button,
  * and real-time 6-stage progress timeline.
@@ -111,6 +111,10 @@ export const AccidentHUD: React.FC = () => {
         {TIMELINE_STEPS.map((step, idx) => {
           const done = accident.stages[step.key];
           const activeNow = !done && idx === currentIdx;
+          const displayLabel =
+            step.key === 'patientLoaded' && (accident.phase === 'loading1' || accident.phase === 'loading2' || accident.patientsLoaded > 0)
+              ? `${step.label} (${accident.patientsLoaded}/2)`
+              : step.label;
           return (
             <React.Fragment key={step.key}>
               <div
@@ -125,7 +129,7 @@ export const AccidentHUD: React.FC = () => {
                 }`}
               >
                 {done && <Check className="w-2.5 h-2.5 stroke-[3]" />}
-                <span>{step.label}</span>
+                <span>{displayLabel}</span>
               </div>
               {idx < TIMELINE_STEPS.length - 1 && (
                 <span className="opacity-40 text-[10px] shrink-0">›</span>

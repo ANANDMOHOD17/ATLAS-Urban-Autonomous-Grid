@@ -10,7 +10,7 @@ import { createSignTexture } from '../textures';
  * - ATLAS MAIN HOSPITAL (major recognizable white/blue landmark, glowing red medical cross,
  *   large readable HOSPITAL sign, emergency canopy with red LED edges, ambulance drop-off loop)
  * - Medical Research & Outpatient Wing
- * - Metro Police Station & Fire Station 01
+ * - Metro Police Station & Civic Parking Plaza
  * - Civic Hall / City Services Plaza
  */
 export const MedicalCivicDistrict: React.FC = () => {
@@ -66,21 +66,6 @@ export const MedicalCivicDistrict: React.FC = () => {
     []
   );
 
-  const fireSignTex = useMemo(
-    () =>
-      createSignTexture({
-        text: 'FIRE DEPT',
-        subtext: 'STATION 01',
-        bgColor: '#450a0a',
-        borderColor: '#ef4444',
-        textColor: '#fee2e2',
-        width: 512,
-        height: 192,
-        fontSize: 56,
-      }),
-    []
-  );
-
   const busTerminalSignTex = useMemo(
     () =>
       createSignTexture({
@@ -105,14 +90,6 @@ export const MedicalCivicDistrict: React.FC = () => {
       minZ: hosp.minZ + 5,
       maxZ: hosp.maxZ - 14,
       maxY: 32,
-    });
-    registerBuildingCollider({
-      id: 'civic-fire-station-01',
-      minX: b03.maxX - 20.5,
-      maxX: b03.maxX - 3.5,
-      minZ: b03.maxZ - 21.0,
-      maxZ: b03.maxZ - 7.0,
-      maxY: 14,
     });
     registerBuildingCollider({
       id: 'metro-bus-terminal',
@@ -311,7 +288,7 @@ export const MedicalCivicDistrict: React.FC = () => {
         <boxGeometry args={[16, 0.04, 8]} />
       </mesh>
 
-      {/* Block (0,3) – METRO POLICE STATION & FIRE STATION 01 */}
+      {/* Block (0,3) – METRO POLICE STATION & CIVIC PARKING LOT */}
       <mesh position={[b03.centerX, ELEV.sidewalk + 0.02, b03.centerZ]} material={shared.asphaltDark} receiveShadow>
         <boxGeometry args={[b03.width - 1.2, 0.04, b03.depth - 1.2]} />
       </mesh>
@@ -338,64 +315,34 @@ export const MedicalCivicDistrict: React.FC = () => {
           />
         </mesh>
       </group>
-      {/* Fire Station 01 — Connected directly to Station Blvd (z = 128) via paved driveway apron */}
-      <group position={[b03.maxX - 12, ELEV.sidewalk, b03.maxZ - 14]}>
-        <mesh position={[0, 4.6, 0]} castShadow receiveShadow>
-          <boxGeometry args={[16, 9.2, 13]} />
-          <meshStandardMaterial color="#7a2926" roughness={0.78} />
+      {/* Civic Surface Parking Lot & Landscaped Median Strip (clean replacement for removed building) */}
+      <group name="civic-parking-lot" position={[b03.maxX - 12, ELEV.sidewalk + 0.03, b03.maxZ - 14]}>
+        <mesh position={[0, 0, 0]} material={shared.asphaltDark} receiveShadow>
+          <boxGeometry args={[17.5, 0.04, 16.5]} />
         </mesh>
-        {/* Slate parapet roof cap (prevents flat pink/salmon night roof!) */}
-        <mesh position={[0, 9.36, 0]} material={shared.steelDark} castShadow receiveShadow>
-          <boxGeometry args={[16.5, 0.36, 13.5]} />
-        </mesh>
-        {/* Subtle front accent strip */}
-        <mesh position={[0, 9.18, 6.56]} material={shared.markingRed}>
-          <boxGeometry args={[16.1, 0.22, 0.08]} />
-        </mesh>
-        {/* Apparatus Bay Doors */}
-        {[-4.4, 0, 4.4].map((bx) => (
-          <mesh key={`fbay-${bx}`} position={[bx, 2.4, 6.58]}>
-            <boxGeometry args={[3.3, 4.6, 0.14]} />
-            <meshStandardMaterial color="#591816" emissive="#dc2626" emissiveIntensity={0.05} roughness={0.55} />
+        {/* Center driving aisle dashed line */}
+        {[-5.4, -1.8, 1.8, 5.4].map((oz, idx) => (
+          <mesh key={`cpark-mid-${idx}`} position={[0, 0.03, oz]} material={shared.markingYellow}>
+            <boxGeometry args={[0.16, 0.02, 1.6]} />
           </mesh>
         ))}
-        {/* Paved Driveway Apron connecting bays (z=112) straight across curb to Station Blvd (z=128) */}
-        <mesh position={[0, -ELEV.sidewalk + ELEV.asphalt + 0.05, 11.4]} material={shared.asphaltDark} receiveShadow>
-          <boxGeometry args={[14.2, 0.08, 11.2]} />
-        </mesh>
-        {/* Red/Yellow Emergency Exit Bay Lane Lines */}
-        {[-6.2, -2.2, 2.2, 6.2].map((lx, idx) => (
-          <mesh key={`fline-${idx}`} position={[lx, -ELEV.sidewalk + ELEV.roadMarking + 0.04, 11.4]} material={idx === 0 || idx === 3 ? shared.markingRed : shared.markingYellow}>
-            <boxGeometry args={[0.26, 0.02, 10.6]} />
-          </mesh>
-        ))}
-        {/* Flashing Exit Warning Bollards at Curb Gate */}
-        {[-6.8, 6.8].map((bx, idx) => (
-          <group key={`fbol-${idx}`} position={[bx, -ELEV.sidewalk + ELEV.sidewalk, 14.8]}>
-            <mesh position={[0, 0.65, 0]} material={shared.steelDark}>
-              <cylinderGeometry args={[0.14, 0.18, 1.3, 8]} />
+        {/* West & East parking stall lines */}
+        {[-6.2, -3.1, 0, 3.1, 6.2].map((oz, idx) => (
+          <React.Fragment key={`cpark-row-${idx}`}>
+            <mesh position={[-5.2, 0.03, oz]} material={shared.markingWhite}>
+              <boxGeometry args={[5.2, 0.02, 0.14]} />
             </mesh>
-            <mesh position={[0, 1.4, 0]} material={shared.redGlow}>
-              <sphereGeometry args={[0.2, 8, 8]} />
+            <mesh position={[5.2, 0.03, oz]} material={shared.markingWhite}>
+              <boxGeometry args={[5.2, 0.02, 0.14]} />
             </mesh>
-          </group>
+          </React.Fragment>
         ))}
-        {/* Hose Drying Tower with slate cap */}
-        <mesh position={[6.2, 10.5, -4]} castShadow receiveShadow>
-          <boxGeometry args={[3.6, 11.5, 3.6]} />
-          <meshStandardMaterial color="#692320" roughness={0.8} />
+        {/* Small landscaped planter border along east edge */}
+        <mesh position={[8.1, 0.18, 0]} material={shared.concreteLight} receiveShadow>
+          <boxGeometry args={[1.1, 0.36, 15.6]} />
         </mesh>
-        <mesh position={[6.2, 16.38, -4]} material={shared.steelDark}>
-          <boxGeometry args={[3.9, 0.3, 3.9]} />
-        </mesh>
-        <mesh position={[0, 7.4, 6.72]}>
-          <boxGeometry args={[7.4, 2.0, 0.24]} />
-          <meshStandardMaterial
-            map={fireSignTex}
-            emissiveMap={fireSignTex}
-            emissive="#ef4444"
-            emissiveIntensity={0.85}
-          />
+        <mesh position={[8.1, 0.38, 0]} material={shared.grass} receiveShadow>
+          <boxGeometry args={[0.76, 0.08, 15.0]} />
         </mesh>
       </group>
 

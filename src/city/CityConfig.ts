@@ -155,7 +155,7 @@ export const DISTRICTS: Record<DistrictId, DistrictMeta> = {
     zone: 'ZONE D',
     name: 'Medical & Civic',
     junctionId: 'J4',
-    summary: 'Main Hospital campus, emergency drop-off, metro police, fire station and civic hall.',
+    summary: 'Main Hospital campus, emergency drop-off, metro police station and civic hall.',
     color: '#60a5fa',
     center: [-64, 64],
   },

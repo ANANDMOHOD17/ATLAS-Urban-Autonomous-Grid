@@ -9,13 +9,13 @@ export type AccidentPhase =
   | 'idle'
   | 'approaching'
   | 'impact'
-  | 'burning'
+  | 'smoke'
   | 'dispatched'
-  | 'extinguishing'
-  | 'rescuing'
+  | 'arrived'
+  | 'loading1'
+  | 'loading2'
   | 'transporting'
   | 'unloading'
-  | 'towing'
   | 'cleared';
 
 export type CollisionType = 'head-on' | 'side-impact';
@@ -23,10 +23,10 @@ export type CollisionType = 'head-on' | 'side-impact';
 export type AccidentStageKey =
   | 'crash'
   | 'dispatched'
-  | 'fireOut'
-  | 'patientsRescued'
+  | 'arrived'
+  | 'patientLoaded'
   | 'atHospital'
-  | 'roadCleared';
+  | 'roadClear';
 
 export type EventType = 'ambulance' | 'accident' | 'grid-surge' | 'roadwork' | 'scenario';
 export type EventSeverity = 'low' | 'medium' | 'high' | 'critical';
@@ -99,6 +99,7 @@ export interface AccidentState {
   statusText: string;
   followCamera: boolean;
   sirenMuted: boolean;
+  patientsLoaded: number; // 0, 1, or 2
   runCount: number;
   stages: Record<AccidentStageKey, boolean>;
 }
@@ -142,7 +143,12 @@ interface EventStoreState {
 
   setCustomAccidentLocation: (loc: AccidentLocation | null) => void;
   triggerAccident: (location?: AccidentLocation, preferredZone?: ZoneKey) => void;
-  setAccidentPhase: (phase: AccidentPhase, statusText: string, stageUpdates?: Partial<Record<AccidentStageKey, boolean>>) => void;
+  setAccidentPhase: (
+    phase: AccidentPhase,
+    statusText: string,
+    stageUpdates?: Partial<Record<AccidentStageKey, boolean>>,
+    patientsLoaded?: number
+  ) => void;
   toggleAccidentFollowCamera: () => void;
   setAccidentFollowCamera: (follow: boolean) => void;
   toggleAccidentSirenMute: () => void;
@@ -248,14 +254,15 @@ export const useEventStore = create<EventStoreState>((set, get) => ({
     statusText: 'Ready',
     followCamera: true,
     sirenMuted: false,
+    patientsLoaded: 0,
     runCount: 0,
     stages: {
       crash: false,
       dispatched: false,
-      fireOut: false,
-      patientsRescued: false,
+      arrived: false,
+      patientLoaded: false,
       atHospital: false,
-      roadCleared: false,
+      roadClear: false,
     },
   },
   gridSurges: { A: false, B: false, C: false, D: false },
@@ -418,14 +425,15 @@ export const useEventStore = create<EventStoreState>((set, get) => ({
         startedAt: stamp,
         statusText: `Vehicles approaching ${resolvedLoc.label} (${collisionType === 'head-on' ? 'Head-On' : 'Side Impact'})`,
         followCamera: true,
+        patientsLoaded: 0,
         runCount: nextRun,
         stages: {
           crash: false,
           dispatched: false,
-          fireOut: false,
-          patientsRescued: false,
+          arrived: false,
+          patientLoaded: false,
           atHospital: false,
-          roadCleared: false,
+          roadClear: false,
         },
       },
     });
@@ -435,16 +443,17 @@ export const useEventStore = create<EventStoreState>((set, get) => ({
       resolvedLoc.label,
       'critical',
       `Simulated ${collisionType} collision initiated at ${resolvedLoc.label} (${stamp}).`,
-      'Traffic hold queued; Fire Brigade & Ambulance standing by.'
+      'Traffic hold queued; Ambulance standing by at ATLAS Hospital.'
     );
   },
 
-  setAccidentPhase: (phase, statusText, stageUpdates) =>
+  setAccidentPhase: (phase, statusText, stageUpdates, patientsLoaded) =>
     set((s) => ({
       accident: {
         ...s.accident,
         phase,
         statusText,
+        patientsLoaded: patientsLoaded ?? s.accident.patientsLoaded,
         stages: stageUpdates ? { ...s.accident.stages, ...stageUpdates } : s.accident.stages,
       },
     })),
@@ -467,7 +476,7 @@ export const useEventStore = create<EventStoreState>((set, get) => ({
       } else if (
         s.accident.active &&
         (s.accident.phase === 'impact' ||
-          s.accident.phase === 'burning' ||
+          s.accident.phase === 'smoke' ||
           s.accident.phase === 'dispatched' ||
           s.accident.phase === 'transporting')
       ) {
@@ -486,15 +495,16 @@ export const useEventStore = create<EventStoreState>((set, get) => ({
         ...accident,
         active: false,
         phase: 'idle',
-        statusText: 'Road cleared · Normal traffic restored',
+        statusText: 'Road clear · Normal traffic restored',
         followCamera: false,
+        patientsLoaded: 0,
         stages: {
           crash: false,
           dispatched: false,
-          fireOut: false,
-          patientsRescued: false,
+          arrived: false,
+          patientLoaded: false,
           atHospital: false,
-          roadCleared: false,
+          roadClear: false,
         },
       },
     });
@@ -597,14 +607,15 @@ export const useEventStore = create<EventStoreState>((set, get) => ({
         active: false,
         phase: 'idle',
         followCamera: false,
+        patientsLoaded: 0,
         statusText: 'Ready',
         stages: {
           crash: false,
           dispatched: false,
-          fireOut: false,
-          patientsRescued: false,
+          arrived: false,
+          patientLoaded: false,
           atHospital: false,
-          roadCleared: false,
+          roadClear: false,
         },
       },
       gridSurges: { A: false, B: false, C: false, D: false },
